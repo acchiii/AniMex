@@ -35,7 +35,7 @@
                             </div>
 
                             <a href="{{ route('profile.show') }}" class="block px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5">
-                                <span class="mr-2"></span> Profile
+                                <span class="mr-2"></span>Profile
                             </a>
 
                             @if(!auth()->user()->hasVerifiedEmail())
