@@ -37,6 +37,8 @@ function user_id(): ?int
 
 class AnimeController extends Controller
 {
+    private const MAX_PROXY_BODY_BYTES = 4000000;
+
     // ─── Main Pages ────────────────────────────────────────────────────────────────
 
     public function index(Request $request)
@@ -812,7 +814,11 @@ class AnimeController extends Controller
         $metadata = $this->sourceMetadata($source);
         $baseUrl = dirname($source->url);
         $segmentUrl = $this->resolveSegmentUrl($baseUrl, $path);
-        $fetchUrls = array_values(array_unique([$this->normalizeSegmentUrl($segmentUrl), $segmentUrl]));
+        $encrypted = (bool) $request->boolean('encrypted');
+        $keyRequested = $this->isKeyRequest((string) $path);
+        $fetchUrls = ($encrypted || $keyRequested)
+            ? [$segmentUrl]
+            : array_values(array_unique([$this->normalizeSegmentUrl($segmentUrl), $segmentUrl]));
 
         $storedHeaders = $source->headers ?? [];
         $defaultHeaders = [
@@ -828,107 +834,128 @@ class AnimeController extends Controller
         }
         $headers = array_merge($defaultHeaders, $storedHeaders);
 
+        $selectedBody = null;
+        $selectedContentType = null;
+        $lastError = 'Segment fetch failed';
+
         try {
-            $psrResponse = null;
-            $lastError = 'Segment fetch failed';
-
-            try {
-                $responses = Http::pool(function ($pool) use ($fetchUrls, $headers) {
-                    foreach ($fetchUrls as $index => $fetchUrl) {
-                        $pool->as((string) $index)
-                            ->withHeaders($headers)
-                            ->connectTimeout(8)
-                            ->timeout(20)
-                            ->get($fetchUrl);
-                    }
-                });
-
+            $responses = Http::pool(function ($pool) use ($fetchUrls, $headers) {
                 foreach ($fetchUrls as $index => $fetchUrl) {
-                    try {
-                        $response = $responses[(string) $index] ?? null;
-                        if (! $response) {
+                    $pool->as((string) $index)
+                        ->withHeaders($headers)
+                        ->connectTimeout(8)
+                        ->timeout(20)
+                        ->get($fetchUrl);
+                }
+            });
+
+            foreach ($fetchUrls as $index => $fetchUrl) {
+                $response = $responses[(string) $index] ?? null;
+                if (! $response) {
+                    continue;
+                }
+
+                try {
+                    $candidate = $response->toPsrResponse();
+                    $status = $candidate->getStatusCode();
+                    if ($status < 200 || $status >= 300) {
+                        $lastError = 'Segment fetch failed with status '.$status;
+                        $candidate->getBody()->close();
+
+                        continue;
+                    }
+
+                    $candidateContentType = $candidate->getHeaderLine('Content-Type');
+                    $body = $candidate->getBody()->getContents();
+                    $candidate->getBody()->close();
+
+                    if ($body === '') {
+                        $lastError = 'Empty segment response';
+
+                        continue;
+                    }
+
+                    if (strlen($body) > self::MAX_PROXY_BODY_BYTES) {
+                        return response('Segment too large', 502);
+                    }
+
+                    if ($keyRequested) {
+                        $selectedBody = $body;
+                        $selectedContentType = 'application/octet-stream';
+
+                        break;
+                    }
+
+                    $candidateIsM3u8 = str_contains($candidateContentType, 'mpegurl')
+                        || str_ends_with($fetchUrl, '.m3u8')
+                        || str_contains($fetchUrl, 'master.txt');
+
+                    if ($candidateIsM3u8) {
+                        $wrapperOffsets = is_array($metadata['wrapper_offsets'] ?? null) ? $metadata['wrapper_offsets'] : [];
+                        $body = $this->decodePlaylist($body, $metadata['playlist_key'] ?? null);
+                        $body = $this->unwrapPayload($body, $wrapperOffsets['manifest'] ?? null, '#EXTM3U');
+                        if (! str_contains($body, '#EXTM3U')) {
+                            $lastError = 'Invalid playlist response';
+
                             continue;
                         }
 
-                        $candidate = $response->toPsrResponse();
-                        $status = $candidate->getStatusCode();
-                        if ($status >= 200 && $status < 300) {
-                            $psrResponse = $candidate;
+                        $selectedBody = $body;
+                        $selectedContentType = 'application/vnd.apple.mpegurl';
 
-                            break;
-                        }
-
-                        $lastError = 'Segment fetch failed with status '.$status;
-                        $candidate->getBody()->close();
-                    } catch (\Throwable $e) {
-                        $lastError = 'Segment fetch error: '.$e->getMessage();
+                        break;
                     }
+
+                    $wrapperOffsets = is_array($metadata['wrapper_offsets'] ?? null) ? $metadata['wrapper_offsets'] : [];
+                    $body = $this->unwrapPayload($body, $wrapperOffsets['segment'] ?? null, "\x47");
+                    if (! $this->isPlayableSegment($body, $encrypted)) {
+                        $lastError = 'Invalid segment payload';
+
+                        continue;
+                    }
+
+                    $selectedBody = $body;
+                    $selectedContentType = 'video/MP2T';
+
+                    break;
+                } catch (\Throwable $e) {
+                    $lastError = 'Segment fetch error: '.$e->getMessage();
                 }
-            } catch (\Throwable $e) {
-                $lastError = 'Segment fetch error: '.$e->getMessage();
             }
+        } catch (\Throwable $e) {
+            $lastError = 'Segment fetch error: '.$e->getMessage();
+        }
 
-            if (! $psrResponse) {
-                abort(502, $lastError);
-            }
+        if ($selectedBody === null) {
+            return response($lastError, 502);
+        }
 
-            $contentType = $psrResponse->getHeaderLine('Content-Type');
-            $bodyStream = $psrResponse->getBody();
-
-            if ($this->isKeyRequest((string) $path)) {
-                $body = $bodyStream->getContents();
-
-                return $this->streamString($body, 200, [
-                    'Content-Type' => 'application/octet-stream',
-                    'Content-Length' => (string) strlen($body),
-                    'Cache-Control' => 'public, max-age=3600',
-                    'Access-Control-Allow-Origin' => '*',
-                ]);
-            }
-
-            $isM3u8 = ($contentType && str_contains($contentType, 'mpegurl'))
-                || str_ends_with($path, '.m3u8')
-                || str_contains($path, 'master.txt');
-
-            if ($isM3u8) {
-                $body = $bodyStream->getContents();
-                if (empty($body)) {
-                    abort(502, 'Empty playlist response');
-                }
-
-                $wrapperOffsets = is_array($metadata['wrapper_offsets'] ?? null) ? $metadata['wrapper_offsets'] : [];
-                $body = $this->decodePlaylist($body, $metadata['playlist_key'] ?? null);
-                $body = $this->unwrapPayload($body, $wrapperOffsets['manifest'] ?? null, '#EXTM3U');
-                if (! str_contains($body, '#EXTM3U')) {
-                    abort(502, 'Invalid playlist response');
-                }
-
-                $proxySegmentUrl = route('proxy.segment', ['sourceId' => $source->id]);
-                $body = $this->rewriteM3u8UrlsForSubPlaylist($body, $proxySegmentUrl, $path, $baseUrl);
-
-                return response($body, 200, [
-                    'Content-Type' => 'application/vnd.apple.mpegurl',
-                    'Access-Control-Allow-Origin' => '*',
-                    'Cache-Control' => 'public, max-age=3600',
-                ]);
-            }
-
-            $body = $bodyStream->getContents();
-            $wrapperOffsets = is_array($metadata['wrapper_offsets'] ?? null) ? $metadata['wrapper_offsets'] : [];
-            $body = $this->unwrapPayload($body, $wrapperOffsets['segment'] ?? null, "\x47");
-            if (! $this->isPlayableSegment($body, (bool) $request->boolean('encrypted'))) {
-                abort(502, 'Invalid segment payload');
-            }
-
-            return $this->streamString($body, 200, [
-                'Content-Type' => 'video/MP2T',
-                'Content-Length' => (string) strlen($body),
+        if ($selectedContentType === 'application/octet-stream') {
+            return $this->streamString($selectedBody, 200, [
+                'Content-Type' => 'application/octet-stream',
+                'Content-Length' => (string) strlen($selectedBody),
                 'Cache-Control' => 'public, max-age=3600',
                 'Access-Control-Allow-Origin' => '*',
             ]);
-        } catch (\Exception $e) {
-            abort(502, 'Segment fetch error: '.$e->getMessage());
         }
+
+        if ($selectedContentType === 'application/vnd.apple.mpegurl') {
+            $proxySegmentUrl = route('proxy.segment', ['sourceId' => $source->id]);
+            $body = $this->rewriteM3u8UrlsForSubPlaylist($selectedBody, $proxySegmentUrl, $path, $baseUrl);
+
+            return response($body, 200, [
+                'Content-Type' => 'application/vnd.apple.mpegurl',
+                'Access-Control-Allow-Origin' => '*',
+                'Cache-Control' => 'public, max-age=3600',
+            ]);
+        }
+
+        return $this->streamString($selectedBody, 200, [
+            'Content-Type' => 'video/MP2T',
+            'Content-Length' => (string) strlen($selectedBody),
+            'Cache-Control' => 'public, max-age=3600',
+            'Access-Control-Allow-Origin' => '*',
+        ]);
     }
 
     private function rewriteM3u8UrlsForSubPlaylist(string $body, string $proxySegmentUrl, string $currentPath, string $baseUrl): string

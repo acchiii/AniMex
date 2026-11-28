@@ -363,10 +363,25 @@
         let mp4UsingProxy = false;
         let mp4TriedProxy = false;
         let currentSourceIndex = -1;
+        let userPaused = false;
+        let suppressPauseEvent = false;
+        let segmentRetryCount = 0;
+        let recoveryTimer = null;
         const player = document.getElementById('video-player');
         const embedPlayer = document.getElementById('embed-player');
         const embedOpenLink = document.getElementById('embed-open-link');
         const playOverlay = document.getElementById('play-overlay');
+
+        player.addEventListener('play', function () {
+            userPaused = false;
+            suppressPauseEvent = false;
+            playOverlay.classList.add('hidden');
+        });
+        player.addEventListener('pause', function () {
+            if (! suppressPauseEvent) {
+                userPaused = true;
+            }
+        });
 
         let activeSubLang = null;
         let subtitleOffset = 0;
@@ -392,7 +407,36 @@
         }
 
         function showPlayOverlay() {
+            userPaused = true;
             playOverlay.classList.remove('hidden');
+        }
+
+        function autoplay() {
+            if (userPaused) {
+                showPlayOverlay();
+
+                return;
+            }
+
+            player.play().catch(function () {
+                showPlayOverlay();
+            });
+        }
+
+        function retrySegment(reason) {
+            segmentRetryCount++;
+            if (segmentRetryCount > 3) {
+                switchToNextSource(reason);
+
+                return;
+            }
+
+            clearTimeout(recoveryTimer);
+            recoveryTimer = setTimeout(function () {
+                if (hls && ! userPaused) {
+                    hls.startLoad();
+                }
+            }, 300 * segmentRetryCount);
         }
 
         function switchToNextSource(reason) {
@@ -415,10 +459,12 @@
         }
 
         function playVideo() {
+            userPaused = false;
             playOverlay.classList.add('hidden');
             if (hls) { hls.startLoad(); }
             player.play().catch(function (e) {
                 console.warn('playVideo failed:', e);
+                showPlayOverlay();
             });
         }
 
@@ -427,6 +473,11 @@
             if (!src) return;
 
             currentSourceIndex = index;
+            suppressPauseEvent = true;
+            setTimeout(function () { suppressPauseEvent = false; }, 150);
+            clearTimeout(recoveryTimer);
+            recoveryTimer = null;
+            segmentRetryCount = 0;
             if (hls) { hls.destroy(); hls = null; }
             hlsUsingProxy = false;
             mp4UsingProxy = false;
@@ -509,31 +560,38 @@
                 hls.on(Hls.Events.MANIFEST_PARSED, function () {
                     buildQualitySelector();
                     rebuildTracks();
-                    player.play().catch(function () {
-                        showPlayOverlay();
-                    });
+                    autoplay();
+                });
+                hls.on(Hls.Events.FRAG_LOADED, function () {
+                    segmentRetryCount = 0;
                 });
                 hls.on(Hls.Events.ERROR, function (event, data) {
                     console.warn('HLS error:', data.type, data.details, data.fatal);
-                    if (!data.fatal) return;
+                    const details = data.details || 'hls';
+                    const recoverable = ['bufferStalledError', 'bufferSeekOverHole', 'bufferAppendError', 'fragParsingError', 'fragLoadError'].includes(details);
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
-                        if (['manifestLoadError', 'levelLoadError'].includes(data.details) && !hlsUsingProxy) {
+                        if (['manifestLoadError', 'levelLoadError'].includes(details) && !hlsUsingProxy) {
                             hlsUsingProxy = true;
                             hls.loadSource(proxyUrl);
                             return;
                         }
 
-                        switchToNextSource(data.details || 'network');
+                        if (recoverable && ! data.fatal) {
+                            retrySegment(details);
+                            return;
+                        }
+
+                        switchToNextSource(details);
                         return;
                     }
 
-                    if (['bufferStalledError', 'bufferSeekOverHole', 'bufferAppendError', 'fragParsingError'].includes(data.details)) {
-                        hls.startLoad();
+                    if (recoverable) {
+                        retrySegment(details);
                         return;
                     }
 
-                    switchToNextSource(data.details || 'media');
+                    switchToNextSource(details);
                 });
                 return;
             }
@@ -549,13 +607,13 @@
                     mp4UsingProxy = true;
                     player.src = proxyUrl;
                     player.load();
-                    player.play().catch(showPlayOverlay);
+                    autoplay();
                     return;
                 }
 
                 switchToNextSource('mp4');
             };
-            player.play().catch(showPlayOverlay);
+            autoplay();
         }
 
         function setQuality(level) {
@@ -587,7 +645,9 @@
         }
 
         function changeSource(index) {
-            playOverlay.classList.add('hidden');
+            if (! userPaused) {
+                playOverlay.classList.add('hidden');
+            }
             loadSource(index);
             document.querySelectorAll('.source-btn').forEach(btn => {
                 btn.classList.remove('ring-2', 'ring-purple-500');

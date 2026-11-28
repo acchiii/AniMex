@@ -561,6 +561,10 @@ class AnivexaVideoSourceService
             $rawType = strtolower((string) (Arr::get($stream, 'extractedType') ?: Arr::get($stream, 'type') ?: ''));
             $url = (string) (Arr::get($stream, 'proxiedUrl') ?: Arr::get($stream, 'extractedUrl') ?: Arr::get($stream, 'url') ?: '');
 
+            if ($this->hasClientIpToken($url)) {
+                continue;
+            }
+
             if ($rawType === 'dash' || preg_match('/\.mpd(?:[?#]|$)/i', $url)) {
                 $embedUrl = (string) (Arr::get($stream, 'embed') ?: Arr::get($stream, 'embedUrl') ?: '');
                 if ($embedUrl === '') {
@@ -678,6 +682,36 @@ class AnivexaVideoSourceService
             'file_path' => $url,
             'is_default' => (bool) (Arr::get($subtitle, 'default') ?? ($language === 'en')),
         ];
+    }
+
+    private function hasClientIpToken(string $url): bool
+    {
+        $query = (string) parse_url($url, PHP_URL_QUERY);
+        if ($query === '') {
+            return false;
+        }
+
+        parse_str($query, $params);
+        $token = $params['token'] ?? null;
+        if (! is_string($token) || substr_count($token, '.') !== 2) {
+            return false;
+        }
+
+        $parts = explode('.', $token);
+        $payload = strtr($parts[1], '-_', '+/');
+        $remainder = strlen($payload) % 4;
+        if ($remainder > 0) {
+            $payload = str_pad($payload, strlen($payload) + (4 - $remainder), '=');
+        }
+
+        $decoded = base64_decode($payload, true);
+        if ($decoded === false) {
+            return false;
+        }
+
+        $claims = json_decode($decoded, true);
+
+        return is_array($claims) && isset($claims['client_ip']);
     }
 
     private function quality(string $quality): string
