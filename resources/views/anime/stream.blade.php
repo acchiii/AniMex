@@ -214,7 +214,7 @@
         @endif
 
         @if($episodes->count() > 1)
-            <div class="mb-4 opacity-45">
+            <div class="mb-4 backdrop-opacity-15">
                 <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Episodes</h3>
                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5 max-h-48 overflow-y-auto p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
                     @foreach($episodes as $ep)
