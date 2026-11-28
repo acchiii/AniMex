@@ -1,28 +1,5 @@
 @extends('layouts.app')
 
-@push('scripts')
-@if(config('services.recaptcha.enabled'))
-<script src="https://www.google.com/recaptcha/api.js?render={{ config('services.recaptcha.site_key') }}" async defer></script>
-<script>
-function executeRegisterCaptcha(form) {
-    grecaptcha.ready(function() {
-        grecaptcha.execute('{{ config('services.recaptcha.site_key') }}', {action: 'register'}).then(function(token) {
-            let hiddenInput = form.querySelector('input[name="g-recaptcha-response"]');
-            if (!hiddenInput) {
-                hiddenInput = document.createElement('input');
-                hiddenInput.type = 'hidden';
-                hiddenInput.name = 'g-recaptcha-response';
-                form.appendChild(hiddenInput);
-            }
-            hiddenInput.value = token;
-            form.submit();
-        });
-    });
-}
-</script>
-@endif
-@endpush
-
 @section('content')
 <div class="max-w-md mx-auto px-4 py-12">
     <div class="bg-gray-900 rounded-lg p-8 border border-gray-800">
@@ -34,7 +11,7 @@ function executeRegisterCaptcha(form) {
             </div>
         @endif
 
-        <form method="POST" action="{{ route('register') }}" class="space-y-4" onsubmit="event.preventDefault(); executeRegisterCaptcha(this);">
+        <form method="POST" action="{{ route('register') }}" class="space-y-4" onsubmit="event.preventDefault(); submitStandaloneAuthForm(this, 'register', 'register-recaptcha-error'); return false;">
             @csrf
 
             <div>
@@ -70,6 +47,7 @@ function executeRegisterCaptcha(form) {
                     class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-purple-500">
             </div>
 
+            <div id="register-recaptcha-error" class="hidden text-red-500 text-sm"></div>
             @error('g-recaptcha-response')
                 <p class="text-red-500 text-sm">{{ $message }}</p>
             @enderror

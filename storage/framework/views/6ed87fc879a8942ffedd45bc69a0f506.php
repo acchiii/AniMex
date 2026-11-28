@@ -78,38 +78,7 @@
 
 <?php $__env->startPush('scripts'); ?>
 <script>
-const recaptchaSiteKey = '<?php echo e(config('services.recaptcha.site_key')); ?>';
-const recaptchaEnabled = <?php echo e(config('services.recaptcha.enabled') ? 'true' : 'false'); ?>;
-let recaptchaReady = false;
-
-function loadRecaptchaV3() {
-    if (!recaptchaEnabled || recaptchaReady || typeof grecaptcha !== 'undefined') return;
-    const script = document.createElement('script');
-    script.src = 'https://www.google.com/recaptcha/api.js?render=' + recaptchaSiteKey;
-    script.onload = () => { recaptchaReady = true; };
-    document.head.appendChild(script);
-}
-
-function getRecaptchaToken(action) {
-    return new Promise((resolve) => {
-        if (!recaptchaEnabled) { resolve(''); return; }
-        if (typeof grecaptcha === 'undefined') {
-            resolve('');
-            return;
-        }
-        grecaptcha.ready(function() {
-            grecaptcha.execute(recaptchaSiteKey, {action: action}).then(function(token) {
-                resolve(token || '');
-            }).catch(function() {
-                resolve('');
-            });
-        });
-        setTimeout(() => resolve(''), 5000);
-    });
-}
-
 function openAuthModal(mode) {
-    loadRecaptchaV3();
     const modal = document.getElementById('auth-modal');
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
@@ -142,19 +111,27 @@ function switchToRegister() {
     document.getElementById('auth-switch-text').innerHTML = 'Already have an account? <button onclick="switchToLogin()" class="text-purple-600 dark:text-purple-400 font-medium hover:text-purple-700 dark:hover:text-purple-300">Log in</button>';
 }
 
-// Handle login form submissions via fetch
-document.getElementById('login-form').addEventListener('submit', function(e) {
-    e.preventDefault();
-    const form = this;
-    if (!window.setPendingForm(form)) return;
-    const errorEl = document.getElementById('login-error');
+function showAuthError(errorEl, data, fallback) {
+    if (data && data.errors) {
+        errorEl.textContent = Object.values(data.errors).flat().join('. ');
+    } else {
+        errorEl.textContent = (data && (data.message || data.error)) || fallback;
+    }
+    errorEl.classList.remove('hidden');
+}
+
+function submitAuthForm(form, action, errorEl, fallback) {
+    if (!window.setPendingForm(form)) return Promise.resolve();
+
     errorEl.classList.add('hidden');
 
-    getRecaptchaToken('login').then(function(token) {
+    return window.getRecaptchaToken(action).then(function (token) {
         const formData = Object.fromEntries(new FormData(form));
-        formData['g-recaptcha-response'] = token;
+        if (window.recaptchaEnabled) {
+            formData['g-recaptcha-response'] = token;
+        }
 
-        fetch(form.action, {
+        return fetch(form.action, {
             method: 'POST',
             headers: {
                 'Content-Type': 'application/json',
@@ -162,76 +139,35 @@ document.getElementById('login-form').addEventListener('submit', function(e) {
                 'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
             },
             body: JSON.stringify(formData),
-        })
-        .then(async res => {
+        }).then(async function (res) {
             if (res.ok) {
                 window.location.reload();
                 return;
             }
             const data = await res.json().catch(() => ({}));
-            const msg = data.message || data.error || 'Invalid credentials.';
-            errorEl.textContent = msg;
-            errorEl.classList.remove('hidden');
-        })
-        .catch(() => {
-            errorEl.textContent = 'Something went wrong. Please try again.';
-            errorEl.classList.remove('hidden');
+            showAuthError(errorEl, data, fallback);
         });
+    }).catch(function (error) {
+        errorEl.textContent = error && error.message ? error.message : fallback;
+        errorEl.classList.remove('hidden');
     }).finally(function () {
         window.clearPendingForm(form);
     });
-});
+}
 
-// Handle register form submissions via fetch
-document.getElementById('register-form').addEventListener('submit', function(e) {
+document.getElementById('login-form').addEventListener('submit', function (e) {
     e.preventDefault();
-    const form = this;
-    const errorEl = document.getElementById('register-error');
-    errorEl.classList.add('hidden');
-
-    getRecaptchaToken('register').then(function(token) {
-        const formData = Object.fromEntries(new FormData(form));
-        formData['g-recaptcha-response'] = token;
-
-        fetch(form.action, {
-            method: 'POST',
-            headers: {
-                'Content-Type': 'application/json',
-                'Accept': 'application/json',
-                'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
-            },
-            body: JSON.stringify(formData),
-        })
-        .then(async res => {
-            if (res.ok) {
-                window.location.reload();
-                return;
-            }
-            const data = await res.json().catch(() => ({}));
-            const msg = data.message || data.error || 'Registration failed.';
-            if (data.errors) {
-                errorEl.textContent = Object.values(data.errors).flat().join('. ');
-            } else {
-                errorEl.textContent = msg;
-            }
-            errorEl.classList.remove('hidden');
-        })
-        .catch(() => {
-            errorEl.textContent = 'Something went wrong. Please try again.';
-            errorEl.classList.remove('hidden');
-        });
-    });
+    submitAuthForm(this, 'login', document.getElementById('login-error'), 'Invalid credentials.');
 });
 
-// Close on Escape key
-document.addEventListener('keydown', function(e) {
+document.getElementById('register-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+    submitAuthForm(this, 'register', document.getElementById('register-error'), 'Registration failed.');
+});
+
+document.addEventListener('keydown', function (e) {
     if (e.key === 'Escape') closeAuthModal();
 });
-
-// Load recaptcha if modal forms exist
-if (document.getElementById('login-form')) {
-    loadRecaptchaV3();
-}
 </script>
 <?php $__env->stopPush(); ?>
 <?php /**PATH C:\xampp\htdocs\AniMex\resources\views\layouts\partials\auth-modals.blade.php ENDPATH**/ ?>

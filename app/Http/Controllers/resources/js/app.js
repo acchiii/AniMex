@@ -175,32 +175,6 @@ Alpine.data('watchlist', (animeId, initialType) => ({
     get isFavorited() { return !!this.type; },
 }));
 
-// ─── Rating ──────────────────────────────────────────────────────────────────
-Alpine.data('ratingWidget', (animeId, initialScore) => ({
-    score: initialScore || 0,
-    hovered: 0,
-    loading: false,
-
-    async rate(score) {
-        if (!window._auth) { window.location.href = '/login'; return; }
-        this.loading = true;
-        this.score   = score;
-        try {
-            await fetch(`/api/ratings/${animeId}`, {
-                method: 'POST',
-                headers: {
-                    'Content-Type': 'application/json',
-                    'X-CSRF-TOKEN': window._csrf,
-                    'Accept': 'application/json',
-                },
-                body: JSON.stringify({ score }),
-            });
-        } finally {
-            this.loading = false;
-        }
-    },
-}));
-
 // ─── Toast Notifications ──────────────────────────────────────────────────────
 Alpine.data('toastManager', () => ({
     toasts: [],

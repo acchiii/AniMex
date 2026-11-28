@@ -34,6 +34,7 @@
             @yield('content')
         </main>
         @include('layouts.partials.footer')
+        @include('layouts.partials.recaptcha')
         @include('layouts.partials.auth-modals')
     </div>
     @if(config('ads.propellerads.interstitial_zone'))

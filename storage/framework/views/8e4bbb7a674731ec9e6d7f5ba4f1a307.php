@@ -46,9 +46,16 @@
                 <!-- Rating & Actions -->
                 <div class="flex items-center gap-4 mb-4">
                     <?php if($anime->score): ?>
-                        <div class="flex items-center gap-1">
-                            <span class="text-yellow-500">★</span>
-                            <span class="text-gray-900 dark:text-white font-medium"><?php echo e(number_format($anime->score, 1)); ?></span>
+                        <?php ($filledStars = (int) round($anime->score)); ?>
+                        <div class="flex items-center gap-1" id="rating-section" title="<?php echo e(number_format($anime->score, 1)); ?> / 10">
+                            <?php for($i = 1; $i <= 10; $i++): ?>
+                                <?php if($i <= $filledStars): ?>
+                                    <span class="text-yellow-500">★</span>
+                                <?php else: ?>
+                                    <span class="text-gray-300 dark:text-gray-600">★</span>
+                                <?php endif; ?>
+                            <?php endfor; ?>
+                            <span class="text-gray-900 dark:text-white font-medium ml-2"><?php echo e(number_format($anime->score, 1)); ?></span>
                         </div>
                     <?php endif; ?>
 
@@ -58,19 +65,6 @@
                             <span><?php echo e($isFavorite ? '♥' : '♡'); ?></span>
                             <span class="text-sm"><?php echo e($isFavorite ? 'Favorited' : 'Favorite'); ?></span>
                         </button>
-
-                        <!-- Rating Stars -->
-                        <div class="flex items-center gap-1" id="rating-section">
-                            <?php for($i = 1; $i <= 10; $i++): ?>
-                                <button onclick="rateAnime(<?php echo e($anime->id); ?>, <?php echo e($i); ?>)" 
-                                    class="text-<?php echo e($userRating && $userRating->score >= $i ? 'yellow' : 'gray'); ?>-500 hover:text-yellow-400 transition">
-                                    ★
-                                </button>
-                            <?php endfor; ?>
-                            <?php if($userRating): ?>
-                                <span class="text-gray-500 dark:text-gray-400 text-sm ml-2">Your rating: <?php echo e($userRating->score); ?></span>
-                            <?php endif; ?>
-                        </div>
                     <?php endif; ?>
                 </div>
 
@@ -159,21 +153,6 @@ function toggleFavorite(animeId) {
         } else {
             window.location.reload();
         }
-    });
-}
-
-function rateAnime(animeId, score) {
-    fetch(`/anime/${animeId}/rate`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': '<?php echo e(csrf_token()); ?>'
-        },
-        body: JSON.stringify({ score })
-    })
-    .then(res => res.json())
-    .then(data => {
-        window.location.reload();
     });
 }
 </script>

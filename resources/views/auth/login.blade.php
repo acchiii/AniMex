@@ -1,29 +1,5 @@
 @extends('layouts.app')
 
-@push('scripts')
-@if(config('services.recaptcha.enabled'))
-<script src="https://www.google.com/recaptcha/api.js?render={{ config('services.recaptcha.site_key') }}" async defer></script>
-<script>
-function executeLoginCaptcha(form) {
-    grecaptcha.ready(function() {
-        grecaptcha.execute('{{ config('services.recaptcha.site_key') }}', {action: 'login'}).then(function(token) {
-            let hiddenInput = form.querySelector('input[name="g-recaptcha-response"]');
-            if (!hiddenInput) {
-                hiddenInput = document.createElement('input');
-                hiddenInput.type = 'hidden';
-                hiddenInput.name = 'g-recaptcha-response';
-                form.appendChild(hiddenInput);
-            }
-            hiddenInput.value = token;
-            if (!window.setPendingForm(form)) return;
-            form.submit();
-        });
-    });
-}
-</script>
-@endif
-@endpush
-
 @section('content')
 <div class="max-w-md mx-auto px-4 py-12">
     <div class="bg-gray-900 rounded-lg p-8 border border-gray-800">
@@ -35,7 +11,7 @@ function executeLoginCaptcha(form) {
             </div>
         @endif
 
-        <form method="POST" action="{{ route('login') }}" class="space-y-4" onsubmit="{{ config('services.recaptcha.enabled') ? 'event.preventDefault(); executeLoginCaptcha(this);' : 'return window.setPendingForm(this);' }}">
+        <form method="POST" action="{{ route('login') }}" class="space-y-4" onsubmit="event.preventDefault(); submitStandaloneAuthForm(this, 'login', 'login-recaptcha-error'); return false;">
 
             @csrf
 
@@ -64,6 +40,7 @@ function executeLoginCaptcha(form) {
                 </label>
             </div>
 
+            <div id="login-recaptcha-error" class="hidden text-red-500 text-sm"></div>
             @error('g-recaptcha-response')
                 <p class="text-red-500 text-sm">{{ $message }}</p>
             @enderror

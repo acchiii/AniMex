@@ -1,27 +1,3 @@
-<?php $__env->startPush('scripts'); ?>
-<?php if(config('services.recaptcha.enabled')): ?>
-<script src="https://www.google.com/recaptcha/api.js?render=<?php echo e(config('services.recaptcha.site_key')); ?>" async defer></script>
-<script>
-function executeLoginCaptcha(form) {
-    grecaptcha.ready(function() {
-        grecaptcha.execute('<?php echo e(config('services.recaptcha.site_key')); ?>', {action: 'login'}).then(function(token) {
-            let hiddenInput = form.querySelector('input[name="g-recaptcha-response"]');
-            if (!hiddenInput) {
-                hiddenInput = document.createElement('input');
-                hiddenInput.type = 'hidden';
-                hiddenInput.name = 'g-recaptcha-response';
-                form.appendChild(hiddenInput);
-            }
-            hiddenInput.value = token;
-            if (!window.setPendingForm(form)) return;
-            form.submit();
-        });
-    });
-}
-</script>
-<?php endif; ?>
-<?php $__env->stopPush(); ?>
-
 <?php $__env->startSection('content'); ?>
 <div class="max-w-md mx-auto px-4 py-12">
     <div class="bg-gray-900 rounded-lg p-8 border border-gray-800">
@@ -34,7 +10,7 @@ function executeLoginCaptcha(form) {
             </div>
         <?php endif; ?>
 
-        <form method="POST" action="<?php echo e(route('login')); ?>" class="space-y-4" onsubmit="<?php echo e(config('services.recaptcha.enabled') ? 'event.preventDefault(); executeLoginCaptcha(this);' : 'return window.setPendingForm(this);'); ?>">
+        <form method="POST" action="<?php echo e(route('login')); ?>" class="space-y-4" onsubmit="event.preventDefault(); submitStandaloneAuthForm(this, 'login', 'login-recaptcha-error'); return false;">
 
             <?php echo csrf_field(); ?>
 
@@ -77,6 +53,7 @@ unset($__errorArgs, $__bag); ?>
                 </label>
             </div>
 
+            <div id="login-recaptcha-error" class="hidden text-red-500 text-sm"></div>
             <?php $__errorArgs = ['g-recaptcha-response'];
 $__bag = $errors->getBag($__errorArgs[1] ?? 'default');
 if ($__bag->has($__errorArgs[0])) :

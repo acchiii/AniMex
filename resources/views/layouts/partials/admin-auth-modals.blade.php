@@ -12,7 +12,7 @@
             </div>
 
             <div class="p-6">
-                <form method="POST" action="{{ route('admin.login.post') }}" onsubmit="return window.setPendingForm(this)">
+                <form id="admin-login-form" method="POST" action="{{ route('admin.login.post') }}">
                     @csrf
                     <div class="space-y-4">
                         <div>
@@ -39,41 +39,87 @@
 
 @push('scripts')
 <script>
-    function openAdminAuthModal() {
-        const modal = document.getElementById('admin-auth-modal');
-        if (!modal) return;
-        modal.classList.remove('hidden');
-        document.body.style.overflow = 'hidden';
-    }
+function openAdminAuthModal() {
+    const modal = document.getElementById('admin-auth-modal');
+    if (!modal) return;
+    modal.classList.remove('hidden');
+    document.body.style.overflow = 'hidden';
+}
 
-    function closeAdminAuthModal() {
-        const modal = document.getElementById('admin-auth-modal');
-        if (!modal) return;
-        modal.classList.add('hidden');
-        document.body.style.overflow = '';
-        const errorEl = document.getElementById('admin-login-error');
-        if (errorEl) errorEl.classList.add('hidden');
-    }
+function closeAdminAuthModal() {
+    const modal = document.getElementById('admin-auth-modal');
+    if (!modal) return;
+    modal.classList.add('hidden');
+    document.body.style.overflow = '';
+    const errorEl = document.getElementById('admin-login-error');
+    if (errorEl) errorEl.classList.add('hidden');
+}
 
-    document.addEventListener('keydown', function (e) {
-        if (e.key === 'Escape') {
-            closeAdminAuthModal();
+function showAdminAuthError(errorEl, data, fallback) {
+    if (data && data.errors) {
+        errorEl.textContent = Object.values(data.errors).flat().join('. ');
+    } else {
+        errorEl.textContent = (data && (data.message || data.error)) || fallback;
+    }
+    errorEl.classList.remove('hidden');
+}
+
+document.getElementById('admin-login-form').addEventListener('submit', function (e) {
+    e.preventDefault();
+
+    const form = this;
+    if (!window.setPendingForm(form)) return;
+
+    const errorEl = document.getElementById('admin-login-error');
+    errorEl.classList.add('hidden');
+
+    window.getRecaptchaToken('admin_login').then(function (token) {
+        const formData = Object.fromEntries(new FormData(form));
+        if (window.recaptchaEnabled) {
+            formData['g-recaptcha-response'] = token;
         }
-    });
 
-    // If we got an error flash from the server, show it in the overlay.
-    @if(session('admin_login_error'))
-        (function(){
-            const modal = document.getElementById('admin-auth-modal');
-            if (modal) modal.classList.remove('hidden');
-            document.body.style.overflow = 'hidden';
-            const errorEl = document.getElementById('admin-login-error');
-            if (errorEl) {
-                errorEl.textContent = @json(session('admin_login_error'));
-                errorEl.classList.remove('hidden');
+        return fetch(form.action, {
+            method: 'POST',
+            headers: {
+                'Content-Type': 'application/json',
+                'Accept': 'application/json',
+                'X-CSRF-TOKEN': form.querySelector('[name="_token"]').value,
+            },
+            body: JSON.stringify(formData),
+        }).then(async function (res) {
+            if (res.ok) {
+                window.location.reload();
+                return;
             }
-        })();
-    @endif
+            const data = await res.json().catch(() => ({}));
+            showAdminAuthError(errorEl, data, 'Invalid credentials.');
+        });
+    }).catch(function (error) {
+        errorEl.textContent = error && error.message ? error.message : 'reCAPTCHA verification failed. Please try again.';
+        errorEl.classList.remove('hidden');
+    }).finally(function () {
+        window.clearPendingForm(form);
+    });
+});
+
+document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') {
+        closeAdminAuthModal();
+    }
+});
+
+@if(session('admin_login_error'))
+    (function(){
+        const modal = document.getElementById('admin-auth-modal');
+        if (modal) modal.classList.remove('hidden');
+        document.body.style.overflow = 'hidden';
+        const errorEl = document.getElementById('admin-login-error');
+        if (errorEl) {
+            errorEl.textContent = @json(session('admin_login_error'));
+            errorEl.classList.remove('hidden');
+        }
+    })();
+@endif
 </script>
 @endpush
-

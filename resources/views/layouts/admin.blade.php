@@ -154,6 +154,8 @@
         </div>
     </div>
 
+    @include('layouts.partials.recaptcha')
+
     {{-- Admin login overlay --}}
     @include('layouts.partials.admin-auth-modals')
 

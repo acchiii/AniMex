@@ -9,7 +9,6 @@ use App\Models\Episode;
 use App\Models\EpisodeSource;
 use App\Models\Favorite;
 use App\Models\Genre;
-use App\Models\Rating;
 use App\Models\Studio;
 use App\Models\Subtitle;
 use App\Models\WatchHistory;
@@ -103,15 +102,11 @@ class AnimeController extends Controller
             ->get();
 
         // User interactions
-        $userRating = null;
         $isFavorite = false;
         $userWatchProgress = null;
 
         if (auth()->check()) {
             $userId = auth()->id();
-            $userRating = Rating::where('anime_id', $anime->id)
-                ->where('user_id', $userId)
-                ->first();
             $isFavorite = Favorite::where('anime_id', $anime->id)
                 ->where('user_id', $userId)
                 ->exists();
@@ -119,7 +114,7 @@ class AnimeController extends Controller
 
         $viewTracker->track($anime);
 
-        return view('anime.show', compact('anime', 'related', 'userRating', 'isFavorite', 'userWatchProgress'));
+        return view('anime.show', compact('anime', 'related', 'isFavorite', 'userWatchProgress'));
     }
 
     public function stream(string $slug, int $episodeNumber)
@@ -283,26 +278,6 @@ class AnimeController extends Controller
     }
 
     // ─── API-like Actions (for AJAX) ────────────────────────────────────────────
-
-    public function rate(Request $request, int $animeId)
-    {
-        if (! auth()->check()) {
-            return response()->json(['error' => 'Unauthorized'], 401);
-        }
-
-        $request->validate(['score' => 'required|integer|min:1|max:10']);
-
-        $rating = Rating::updateOrCreate(
-            ['anime_id' => $animeId, 'user_id' => auth()->id()],
-            ['score' => $request->score]
-        );
-
-        // Recalculate anime average
-        $anime = Anime::findOrFail($animeId);
-        $anime->update(['rating' => $anime->ratings()->avg('score')]);
-
-        return response()->json(['score' => $rating->score, 'average' => $anime->rating]);
-    }
 
     public function favorite(Request $request, int $animeId)
     {

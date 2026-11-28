@@ -97,16 +97,14 @@ Route::middleware(['auth'])->group(function () {
 });
 
 // Admin Routes
-Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
-    // Admin login overlay
+Route::post('/admin/login', [AdminLoginController::class, 'login'])->name('admin.login.post');
 
+Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(function () {
     Route::get('/login', function () {
         return redirect()->route('admin.dashboard');
     })->name('login');
 
-    Route::post('/login', [AdminLoginController::class, 'login'])->name('login.post');
-
-    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard')->middleware('admin');
+    Route::get('/', [AdminDashboardController::class, 'index'])->name('dashboard');
 
     Route::get('/anime', [AdminAnimeController::class, 'index'])->name('anime.index');
     Route::get('/anime/create', [AdminAnimeController::class, 'create'])->name('anime.create');
@@ -133,7 +131,6 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
 // API-like AJAX Routes
 Route::get('/anime/{anime}/episodes/{episode}/sources', [AnimeController::class, 'sources'])->name('anime.sources');
 Route::post('/anime/sources/{source}/failed', [AnimeController::class, 'sourceFailed'])->name('anime.source.failed');
-Route::post('/anime/{animeId}/rate', [AnimeController::class, 'rate'])->name('anime.rate');
 Route::post('/anime/{animeId}/favorite', [AnimeController::class, 'favorite'])->name('anime.favorite');
 Route::post('/anime/{animeId}/comment', [AnimeController::class, 'postComment'])->name('anime.comment');
 Route::get('/proxy/source/{source}/{path?}', [AnimeController::class, 'proxySource'])->where('path', '.*')->name('proxy.source');

@@ -154,6 +154,8 @@
         </div>
     </div>
 
+    <?php echo $__env->make('layouts.partials.recaptcha', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
+
     
     <?php echo $__env->make('layouts.partials.admin-auth-modals', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
 

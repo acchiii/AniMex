@@ -25,20 +25,20 @@ class AdminLoginController extends Controller
         ];
 
         if (config('services.recaptcha.enabled')) {
-            $rules['g-recaptcha-response'] = ['nullable', new ReCaptcha(0.5, 'admin_login')];
+            $rules['g-recaptcha-response'] = ['required', 'string', new ReCaptcha(0.5, 'admin_login')];
         }
 
         $credentials = $request->validate($rules);
 
-        $key = 'admin_login:' . $request->ip();
+        $key = 'admin_login:'.$request->ip();
         if (RateLimiter::tooManyAttempts($key, 5)) {
             $seconds = RateLimiter::availableIn($key);
 
             if ($request->expectsJson()) {
-                return response()->json(['error' => 'Too many login attempts. Try again in ' . ceil($seconds / 60) . ' minutes.'], 429);
+                return response()->json(['error' => 'Too many login attempts. Try again in '.ceil($seconds / 60).' minutes.'], 429);
             }
 
-            return back()->with('error', 'Too many login attempts. Try again in ' . ceil($seconds / 60) . ' minutes.')
+            return back()->with('error', 'Too many login attempts. Try again in '.ceil($seconds / 60).' minutes.')
                 ->with('admin_login_error', 'Too many login attempts. Try again later.');
         }
 
@@ -52,7 +52,7 @@ class AdminLoginController extends Controller
             $request->session()->regenerate();
 
             // Ensure only admins can access admin area.
-            if (!Auth::user() || !Auth::user()->isAdmin()) {
+            if (! Auth::user() || ! Auth::user()->isAdmin()) {
                 Auth::logout();
                 RateLimiter::hit($key, 60);
 
@@ -75,5 +75,3 @@ class AdminLoginController extends Controller
         ])->errorBag('adminLogin');
     }
 }
-
-

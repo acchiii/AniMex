@@ -8,7 +8,6 @@ use App\Rules\ReCaptcha;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Hash;
-use Illuminate\Validation\ValidationException;
 
 class RegisterController extends Controller
 {
@@ -26,7 +25,7 @@ class RegisterController extends Controller
         ];
 
         if (config('services.recaptcha.enabled')) {
-            $rules['g-recaptcha-response'] = ['nullable', new ReCaptcha(0.5, 'register')];
+            $rules['g-recaptcha-response'] = ['required', 'string', new ReCaptcha(0.5, 'register')];
         }
 
         $validated = $request->validate($rules);
@@ -38,11 +37,11 @@ class RegisterController extends Controller
         ]);
 
         Auth::login($user);
-        
+
         if ($request->expectsJson()) {
             return response()->json(['message' => 'Account created successfully.']);
         }
-        
+
         return redirect()->route('home')->with('success', 'Account created successfully! Welcome to AniMex.');
     }
 }

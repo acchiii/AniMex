@@ -46,9 +46,16 @@
                 <!-- Rating & Actions -->
                 <div class="flex items-center gap-4 mb-4">
                     @if($anime->score)
-                        <div class="flex items-center gap-1">
-                            <span class="text-yellow-500">★</span>
-                            <span class="text-gray-900 dark:text-white font-medium">{{ number_format($anime->score, 1) }}</span>
+                        @php($filledStars = (int) round($anime->score))
+                        <div class="flex items-center gap-1" id="rating-section" title="{{ number_format($anime->score, 1) }} / 10">
+                            @for($i = 1; $i <= 10; $i++)
+                                @if($i <= $filledStars)
+                                    <span class="text-yellow-500">★</span>
+                                @else
+                                    <span class="text-gray-300 dark:text-gray-600">★</span>
+                                @endif
+                            @endfor
+                            <span class="text-gray-900 dark:text-white font-medium ml-2">{{ number_format($anime->score, 1) }}</span>
                         </div>
                     @endif
 
@@ -58,19 +65,6 @@
                             <span>{{ $isFavorite ? '♥' : '♡' }}</span>
                             <span class="text-sm">{{ $isFavorite ? 'Favorited' : 'Favorite' }}</span>
                         </button>
-
-                        <!-- Rating Stars -->
-                        <div class="flex items-center gap-1" id="rating-section">
-                            @for($i = 1; $i <= 10; $i++)
-                                <button onclick="rateAnime({{ $anime->id }}, {{ $i }})" 
-                                    class="text-{{ $userRating && $userRating->score >= $i ? 'yellow' : 'gray' }}-500 hover:text-yellow-400 transition">
-                                    ★
-                                </button>
-                            @endfor
-                            @if($userRating)
-                                <span class="text-gray-500 dark:text-gray-400 text-sm ml-2">Your rating: {{ $userRating->score }}</span>
-                            @endif
-                        </div>
                     @endauth
                 </div>
 
@@ -158,21 +152,6 @@ function toggleFavorite(animeId) {
         } else {
             window.location.reload();
         }
-    });
-}
-
-function rateAnime(animeId, score) {
-    fetch(`/anime/${animeId}/rate`, {
-        method: 'POST',
-        headers: {
-            'Content-Type': 'application/json',
-            'X-CSRF-TOKEN': '{{ csrf_token() }}'
-        },
-        body: JSON.stringify({ score })
-    })
-    .then(res => res.json())
-    .then(data => {
-        window.location.reload();
     });
 }
 </script>

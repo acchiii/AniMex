@@ -62,7 +62,7 @@ AniMex deployment steps (Vercel + Neon + separate Anivexa server)
   ANIPUB_BASE_URL=https://anipub.xyz
   OPENSUBTITLES_API_KEY=<key>
   JIMAKU_API_KEY=<key>
-  RECAPTCHA_ENABLED=false
+  RECAPTCHA_ENABLED=true
   RECAPTCHA_SITE_KEY=<site-key>
   RECAPTCHA_SECRET_KEY=<secret-key>
 
