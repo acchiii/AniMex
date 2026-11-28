@@ -1,8 +1,8 @@
 <?php $__env->startSection('title', 'Import Anime'); ?>
-<?php $__env->startSection('page-title', 'Import from Jikan/MyAnimeList'); ?>
+<?php $__env->startSection('page-title', 'Import Anime'); ?>
 
 <?php $__env->startSection('header-actions'); ?>
-<a href="<?php echo e(route('admin.anime.index')); ?>" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition">&larr; Back to Anime</a>
+<a href="<?php echo e(route('admin.anime.index')); ?>" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition hidden">&larr; Back to Anime</a>
 <?php $__env->stopSection(); ?>
 
 <?php $__env->startSection('content'); ?>
@@ -27,7 +27,7 @@
     </div>
 <?php elseif(isset($query) && ($source ?? 'jikan') === 'anilist'): ?>
     <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/40 p-4 text-sm text-amber-800 dark:text-amber-200">
-        Jikan is unavailable; showing AniList results instead.
+        Jikan is unavailable, showing AniList results instead.
     </div>
 <?php endif; ?>
 

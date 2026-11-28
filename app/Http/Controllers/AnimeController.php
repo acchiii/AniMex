@@ -17,6 +17,7 @@ use App\Services\AnilistVideoSourceService;
 use App\Services\EpisodeSourceStoreService;
 use App\Services\JimakuService;
 use App\Services\OpenSubtitlesService;
+use App\Services\ViewTrackerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
@@ -85,7 +86,7 @@ class AnimeController extends Controller
         return view('anime.index', compact('anime'));
     }
 
-    public function show(string $slug)
+    public function show(string $slug, ViewTrackerService $viewTracker)
     {
         $anime = Anime::where('slug', $slug)
             ->with(['genres', 'studio', 'episodes' => function ($q) {
@@ -116,8 +117,7 @@ class AnimeController extends Controller
                 ->exists();
         }
 
-        // Increment views
-        $anime->increment('views_count');
+        $viewTracker->track($anime);
 
         return view('anime.show', compact('anime', 'related', 'userRating', 'isFavorite', 'userWatchProgress'));
     }

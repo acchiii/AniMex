@@ -108,7 +108,7 @@
                             <span class="text-xs font-medium text-gray-900 dark:text-white leading-tight truncate w-full"><?php echo e(\App\Support\EpisodeTitle::title($episode->title, (int) $episode->number)); ?></span>
                             <span class="text-[10px] text-gray-500 dark:text-gray-400">EP <?php echo e($episode->number); ?></span>
                             <?php if($episode->sources_count): ?>
-                                <span class="text-[10px] text-green-600 dark:text-green-400"><?php echo e($episode->sources_count); ?></span>
+                                
                             <?php endif; ?>
                         </a>
                     <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>

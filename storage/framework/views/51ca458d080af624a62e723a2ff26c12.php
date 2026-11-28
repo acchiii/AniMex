@@ -125,17 +125,20 @@
                 </h1>
                 <p class="text-gray-600 dark:text-gray-400"><?php echo e(\App\Support\EpisodeTitle::label($episode->title, (int) $episode->number)); ?></p>
             </div>
+
+            
+
             <div class="flex items-center gap-2">
                 <?php if($prevEpisode): ?>
                     <a href="<?php echo e(route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $prevEpisode->number])); ?>"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                        ← Previous
+                        ←
                     </a>
                 <?php endif; ?>
                 <?php if($nextEpisode): ?>
                     <a href="<?php echo e(route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number])); ?>"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                        Next →
+                         →
                     </a>
                 <?php endif; ?>
             </div>
@@ -212,7 +215,7 @@
         <?php endif; ?>
 
         <?php if($episodes->count() > 1): ?>
-            <div class="mb-4">
+            <div class="mb-4 backdrop-opacity-15">
                 <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Episodes</h3>
                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5 max-h-48 overflow-y-auto p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
                     <?php $__currentLoopData = $episodes; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $ep): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
@@ -231,13 +234,8 @@
             </div>
         <?php endif; ?>
 
-        <div class="mt-4">
-            <a href="<?php echo e(route('anime.show', $anime->slug)); ?>"
-                class="text-purple-600 dark:text-purple-500 hover:text-purple-700 dark:hover:text-purple-400">
-                ← Back to <?php echo e($anime->title_english ?: $anime->title); ?>
-
-            </a>
-        </div>
+        
+        
     </div>
 <div id="sub-toast"></div>
 <?php $__env->stopSection(); ?>

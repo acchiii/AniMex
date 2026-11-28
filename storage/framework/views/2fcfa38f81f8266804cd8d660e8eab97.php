@@ -5,7 +5,7 @@
             <div class="flex items-center gap-6">
                 <a href="<?php echo e(route('home')); ?>" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Terms</a>
                 <a href="<?php echo e(route('home')); ?>" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Privacy</a>
-                <a href="mailto:contact@animex.com" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Contact</a>
+                <a href="mailto:belarminoarchie31@gmail.com" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Contact</a>
             </div>
         </div>
     </div>

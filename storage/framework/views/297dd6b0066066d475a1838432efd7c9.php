@@ -35,13 +35,13 @@
                             </div>
 
                             <a href="<?php echo e(route('profile.show')); ?>" class="block px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5">
-                                <span class="mr-2">👤</span> Profile
+                                <span class="mr-2"></span> Profile
                             </a>
 
                             <?php if(!auth()->user()->hasVerifiedEmail()): ?>
                                 <form method="POST" action="<?php echo e(route('verification.resend')); ?>" class="block">
                                     <?php echo csrf_field(); ?>
-                                    <button type="submit" class="w-full text-left px-4 py-3 text-sm text-amber-700 dark:text-amber-400 hover:bg-gray-100 dark:hover:bg-white/5">
+                                    <button type="submit" class="hidden w-full text-left px-4 py-3 text-sm text-amber-700 dark:text-amber-400 hover:bg-gray-100 dark:hover:bg-white/5">
                                         Verify email
                                     </button>
                                 </form>
@@ -83,7 +83,7 @@
             <a href="<?php echo e(route('anime.popular')); ?>" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 <?php echo e(request()->routeIs('anime.popular') ? 'bg-gray-100 dark:bg-white/5 text-purple-600 dark:text-purple-400' : ''); ?>">Popular</a>
             <a href="<?php echo e(route('anime.schedule')); ?>" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 <?php echo e(request()->routeIs('anime.schedule') ? 'bg-gray-100 dark:bg-white/5 text-purple-600 dark:text-purple-400' : ''); ?>">Schedule</a>
             <?php if(auth()->guard()->check()): ?>
-                <a href="<?php echo e(route('profile.show')); ?>" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5">👤 Profile</a>
+                <a href="<?php echo e(route('profile.show')); ?>" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5">Profile</a>
             <?php else: ?>
                 <div class="pt-4 border-t border-gray-200 dark:border-gray-800/60 space-y-2">
                     <button onclick="openAuthModal('login'); toggleMobileMenu();" class="block w-full px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5">Log in</button>

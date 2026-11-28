@@ -7,7 +7,7 @@ clear
         <h1 class="text-5xl font-bold mb-4 bg-gradient-to-r from-purple-400 to-pink-500 bg-clip-text text-transparent">
             AniMex
         </h1>
-        <p class="text-xl text-gray-400 mb-8">Premium Anime Streaming Platform</p>
+        <p class="text-xl text-gray-400 mb-8">Anime Streaming Platform</p>
 <div class="flex items-center justify-center gap-4">
             <a href="<?php echo e(route('anime.index')); ?>" class="bg-purple-600 hover:bg-purple-700 px-8 py-3 rounded-lg font-medium transition">Start Watching</a>
             <a href="<?php echo e(route('anime.popular')); ?>" class="bg-gray-800 hover:bg-gray-700 px-8 py-3 rounded-lg font-medium transition">Browse Anime</a>

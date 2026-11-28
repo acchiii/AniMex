@@ -3,7 +3,7 @@
 
 <?php $__env->startSection('header-actions'); ?>
 <div class="flex items-center gap-2">
-    <a href="<?php echo e(route('admin.anime.index')); ?>" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition">&larr; Back</a>
+    <a href="<?php echo e(route('admin.anime.index')); ?>" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition hidden">&larr; Back</a>
 </div>
 <?php $__env->stopSection(); ?>
 
@@ -66,7 +66,7 @@
                 <span class="text-xs text-gray-500">AniList ID: <?php echo e($anime->anilist_id); ?></span>
                 <form action="<?php echo e(route('admin.anime.fetch-episode-list', $anime)); ?>" method="POST" class="inline" onsubmit="return window.setPendingForm(this)">
                     <?php echo csrf_field(); ?>
-                    <button type="submit" class="text-xs bg-purple-600 hover:bg-purple-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white">
+                    <button type="submit" class="text-xs bg-purple-600 hover:bg-purple-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white hidden">
                         Fetch Episodes
                     </button>
                 </form>

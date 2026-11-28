@@ -74,7 +74,7 @@ unset($__errorArgs, $__bag); ?>
                 </form>
             </div>
 
-            <div class="space-y-4">
+            <div class="hidden space-y-4">
                 <h2 class="font-semibold text-gray-900 dark:text-gray-100">Email verification</h2>
 
                 <div class="rounded-xl border border-gray-200 dark:border-gray-800/60 bg-white/60 dark:bg-white/5 p-4">

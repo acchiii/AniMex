@@ -2,24 +2,24 @@
 
 namespace App\Http\Controllers;
 
+use App\Models\AdPosition;
 use App\Models\Anime;
+use App\Models\Comment;
 use App\Models\Episode;
 use App\Models\WatchHistory;
-use App\Models\AdPosition;
-use App\Models\Comment;
+use App\Services\ViewTrackerService;
 use Illuminate\Http\Request;
 
 class EpisodeController extends Controller
 {
-    public function show(Anime $anime, Episode $episode)
+    public function show(Anime $anime, Episode $episode, ViewTrackerService $viewTracker)
     {
         $episode->load(['sources', 'subtitles', 'anime']);
 
         // Verify episode belongs to anime
         abort_if($episode->anime_id !== $anime->id, 404);
 
-        // Increment view
-        $episode->increment('views_count');
+        $viewTracker->track($episode);
 
         // User progress
         $progress = null;
@@ -30,7 +30,7 @@ class EpisodeController extends Controller
         }
 
         // Navigation episodes
-        $nextEpisode     = $episode->next_episode;
+        $nextEpisode = $episode->next_episode;
         $previousEpisode = $episode->previous_episode;
 
         // All episodes for playlist
@@ -50,16 +50,22 @@ class EpisodeController extends Controller
 
         // Ads
         $user = auth()->user();
-        $ads  = [];
-        if (!$user || !$user->isPremium()) {
+        $ads = [];
+        if (! $user || ! $user->isPremium()) {
             $position = AdPosition::where('key', 'episode_player_preroll')->first();
-            if ($position) $ads['preroll'] = $position->getActiveAd($user);
+            if ($position) {
+                $ads['preroll'] = $position->getActiveAd($user);
+            }
 
             $position = AdPosition::where('key', 'episode_overlay')->first();
-            if ($position) $ads['overlay'] = $position->getActiveAd($user);
+            if ($position) {
+                $ads['overlay'] = $position->getActiveAd($user);
+            }
 
             $position = AdPosition::where('key', 'episode_sidebar')->first();
-            if ($position) $ads['sidebar'] = $position->getActiveAd($user);
+            if ($position) {
+                $ads['sidebar'] = $position->getActiveAd($user);
+            }
         }
 
         return view('episode.show', compact(
@@ -75,7 +81,7 @@ class EpisodeController extends Controller
             'duration' => 'required|integer|min:1',
         ]);
 
-        if (!auth()->check()) {
+        if (! auth()->check()) {
             return response()->json(['ok' => false], 401);
         }
 
@@ -83,14 +89,14 @@ class EpisodeController extends Controller
 
         WatchHistory::updateOrCreate(
             [
-                'user_id'    => auth()->id(),
+                'user_id' => auth()->id(),
                 'episode_id' => $episode->id,
             ],
             [
-                'anime_id'   => $episode->anime_id,
-                'progress'   => $request->progress,
-                'duration'   => $request->duration,
-                'completed'  => $completed,
+                'anime_id' => $episode->anime_id,
+                'progress' => $request->progress,
+                'duration' => $request->duration,
+                'completed' => $completed,
                 'watched_at' => now(),
             ]
         );
@@ -100,7 +106,9 @@ class EpisodeController extends Controller
 
     public function markCompleted(Episode $episode)
     {
-        if (!auth()->check()) return response()->json(['ok' => false], 401);
+        if (! auth()->check()) {
+            return response()->json(['ok' => false], 401);
+        }
 
         WatchHistory::updateOrCreate(
             ['user_id' => auth()->id(), 'episode_id' => $episode->id],
