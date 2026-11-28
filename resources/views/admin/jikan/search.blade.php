@@ -1,10 +1,10 @@
 @extends('layouts.admin')
 
 @section('title', 'Import Anime')
-@section('page-title', 'Import from Jikan/MyAnimeList')
+@section('page-title', 'Import Anime')
 
 @section('header-actions')
-<a href="{{ route('admin.anime.index') }}" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition">&larr; Back to Anime</a>
+<a href="{{ route('admin.anime.index') }}" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition hidden">&larr; Back to Anime</a>
 @endsection
 
 @section('content')
@@ -29,7 +29,7 @@
     </div>
 @elseif(isset($query) && ($source ?? 'jikan') === 'anilist')
     <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/40 p-4 text-sm text-amber-800 dark:text-amber-200">
-        Jikan is unavailable; showing AniList results instead.
+        Jikan is unavailable, showing AniList results instead.
     </div>
 @endif
 

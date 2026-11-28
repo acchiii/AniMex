@@ -5,7 +5,7 @@
 
 @section('header-actions')
 <div class="flex items-center gap-2">
-    <a href="{{ route('admin.anime.index') }}" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition">&larr; Back</a>
+    <a href="{{ route('admin.anime.index') }}" class="text-gray-600 dark:text-gray-400 hover:text-gray-900 dark:hover:text-gray-200 text-sm transition hidden">&larr; Back</a>
 </div>
 @endsection
 
@@ -67,7 +67,7 @@
                 <span class="text-xs text-gray-500">AniList ID: {{ $anime->anilist_id }}</span>
                 <form action="{{ route('admin.anime.fetch-episode-list', $anime) }}" method="POST" class="inline" onsubmit="return window.setPendingForm(this)">
                     @csrf
-                    <button type="submit" class="text-xs bg-purple-600 hover:bg-purple-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white">
+                    <button type="submit" class="text-xs bg-purple-600 hover:bg-purple-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white hidden">
                         Fetch Episodes
                     </button>
                 </form>

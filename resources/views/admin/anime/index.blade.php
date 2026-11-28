@@ -35,11 +35,11 @@
                 <tr class="text-left text-gray-600 dark:text-gray-300">
                     <th class="px-4 py-3 font-medium">Cover</th>
                     <th class="px-4 py-3 font-medium">Title</th>
-                    <th class="px-4 py-3 font-medium">Type</th>
+                    <th class="px-4 py-3 font-medium hidden md:block">Type</th>
                     <th class="px-4 py-3 font-medium">Status</th>
                     <th class="px-4 py-3 font-medium">Episodes</th>
-                    <th class="px-4 py-3 font-medium">Year</th>
-                    <th class="px-4 py-3 font-medium">Created</th>
+                    <th class="px-4 py-3 font-medium hidden md:block">Year</th>
+                    <th class="px-4 py-3 font-medium hidden md:block">Created</th>
                     <th class="px-4 py-3 font-medium">Actions</th>
                 </tr>
             </thead>
@@ -57,22 +57,22 @@
                             @endif
                         </td>
                         <td class="px-4 py-3">
-                            <div class="font-medium text-gray-900 dark:text-gray-100">{{ $item->title }}</div>
+                            <div class="font-medium text-gray-900 dark:text-gray-100">{{ $item->title_english }}</div>
                             @if(!empty($item->title_english))
-                                <div class="text-xs text-gray-500 dark:text-gray-400">{{ $item->title_english }}</div>
+                                <div class="text-xs text-gray-500 dark:text-gray-400 hidden lg:block">{{ $item->title }}</div>
                             @endif
                             @if(!empty($item->slug))
-                                <div class="text-xs text-gray-400 dark:text-gray-500">/{{ $item->slug }}</div>
+                                <div class="text-xs text-gray-400 dark:text-gray-500 hidden">/{{ $item->slug }}</div>
                             @endif
                         </td>
-                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $item->type }}</td>
+                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200 hidden md:block">{{ $item->type }}</td>
                         <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $item->status }}</td>
                         <td class="px-4 py-3 text-gray-700 dark:text-gray-200">
                             <div>{{ $item->episodes_count ?? 0 }}</div>
                             <div class="text-xs text-gray-500">{{ $item->episode_rows_count ?? 0 }} loaded</div>
                         </td>
-                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ $item->year }}</td>
-                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200">{{ optional($item->created_at)->format('Y-m-d') }}</td>
+                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200 hidden md:block">{{ $item->year }}</td>
+                        <td class="px-4 py-3 text-gray-700 dark:text-gray-200 hidden md:block">{{ optional($item->created_at)->format('Y-m-d') }}</td>
                         <td class="px-4 py-3">
                             <div class="flex items-center gap-2 flex-wrap">
                                 <a href="{{ route('admin.anime.edit', $item) }}" class="px-2 py-1.5 rounded-lg text-xs bg-purple-600/10 text-purple-400 border border-purple-600/20 hover:bg-purple-600/20 hover:text-purple-300 transition" aria-label="Edit">
