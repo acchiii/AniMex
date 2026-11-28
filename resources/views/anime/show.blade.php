@@ -107,7 +107,7 @@
                             <span class="text-xs font-medium text-gray-900 dark:text-white leading-tight truncate w-full">{{ \App\Support\EpisodeTitle::title($episode->title, (int) $episode->number) }}</span>
                             <span class="text-[10px] text-gray-500 dark:text-gray-400">EP {{ $episode->number }}</span>
                             @if($episode->sources_count)
-                                <span class="text-[10px] text-green-600 dark:text-green-400">{{ $episode->sources_count }}</span>
+                                {{-- <span class="text-[10px] text-green-600 dark:text-green-400">{{ $episode->sources_count }}</span> --}}
                             @endif
                         </a>
                     @endforeach

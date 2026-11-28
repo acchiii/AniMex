@@ -125,17 +125,20 @@
                 </h1>
                 <p class="text-gray-600 dark:text-gray-400">{{ \App\Support\EpisodeTitle::label($episode->title, (int) $episode->number) }}</p>
             </div>
+
+            {{-- Next and Prev --}}
+
             <div class="flex items-center gap-2">
                 @if($prevEpisode)
                     <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $prevEpisode->number]) }}"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                        ← Previous
+                        ←
                     </a>
                 @endif
                 @if($nextEpisode)
                     <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) }}"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                        Next →
+                         →
                     </a>
                 @endif
             </div>
@@ -211,7 +214,7 @@
         @endif
 
         @if($episodes->count() > 1)
-            <div class="mb-4">
+            <div class="mb-4 opacity-45">
                 <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Episodes</h3>
                 <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5 max-h-48 overflow-y-auto p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
                     @foreach($episodes as $ep)
@@ -229,12 +232,13 @@
             </div>
         @endif
 
-        <div class="mt-4">
+        {{-- Back btutton with title remove sa --}}
+        {{-- <div class="mt-4">
             <a href="{{ route('anime.show', $anime->slug) }}"
                 class="text-purple-600 dark:text-purple-500 hover:text-purple-700 dark:hover:text-purple-400">
-                ← Back to {{ $anime->title_english ?: $anime->title }}
+                Back
             </a>
-        </div>
+        </div> --}}
     </div>
 <div id="sub-toast"></div>
 @endsection
