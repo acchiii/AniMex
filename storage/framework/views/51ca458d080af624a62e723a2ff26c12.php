@@ -367,6 +367,7 @@
         let userPaused = false;
         let suppressPauseEvent = false;
         let segmentRetryCount = 0;
+        let mediaRecoveryCount = 0;
         let recoveryTimer = null;
         const player = document.getElementById('video-player');
         const embedPlayer = document.getElementById('embed-player');
@@ -374,6 +375,11 @@
         const playOverlay = document.getElementById('play-overlay');
 
         player.addEventListener('play', function () {
+            userPaused = false;
+            suppressPauseEvent = false;
+            playOverlay.classList.add('hidden');
+        });
+        player.addEventListener('playing', function () {
             userPaused = false;
             suppressPauseEvent = false;
             playOverlay.classList.add('hidden');
@@ -408,6 +414,10 @@
         }
 
         function showPlayOverlay() {
+            if (! player.paused) {
+                suppressPauseEvent = true;
+                player.pause();
+            }
             userPaused = true;
             playOverlay.classList.remove('hidden');
         }
@@ -424,10 +434,74 @@
             });
         }
 
+        function isSegmentTooLarge(data) {
+            const response = data && data.response;
+            const headers = response && response.headers;
+            const header = headers && (headers['x-animex-proxy-error'] || headers['X-AniMex-Proxy-Error']);
+            const rawText = response && response.text;
+
+            return header === 'segment-too-large'
+                || (typeof rawText === 'string' && rawText.includes('Segment too large'));
+        }
+
+        function dropToPlayableLevel(reason) {
+            if (! hls || ! hls.levels || hls.levels.length < 2) {
+                switchToNextSource(reason);
+                return;
+            }
+
+            let lowestIndex = 0;
+            let lowestScore = Number.POSITIVE_INFINITY;
+            hls.levels.forEach(function (level, index) {
+                const score = Number(level.height || 0) || Number(level.bitrate || 0) || index;
+                if (score < lowestScore) {
+                    lowestScore = score;
+                    lowestIndex = index;
+                }
+            });
+
+            if (hls.currentLevel === lowestIndex && hls.autoLevelEnabled === false) {
+                switchToNextSource(reason);
+                return;
+            }
+
+            console.warn('Dropping to lowest quality:', reason, lowestIndex);
+            setQuality(lowestIndex);
+            segmentRetryCount = 0;
+            mediaRecoveryCount = 0;
+            clearTimeout(recoveryTimer);
+            recoveryTimer = null;
+
+            if (! player.paused) {
+                userPaused = false;
+                playOverlay.classList.add('hidden');
+                hls.startLoad();
+            }
+        }
+
+        function recoverMedia(reason) {
+            if (! hls) {
+                switchToNextSource(reason);
+                return;
+            }
+
+            if (mediaRecoveryCount >= 2) {
+                dropToPlayableLevel(reason);
+                return;
+            }
+
+            mediaRecoveryCount++;
+            try {
+                hls.recoverMediaError();
+            } catch (e) {
+                dropToPlayableLevel(reason);
+            }
+        }
+
         function retrySegment(reason) {
             segmentRetryCount++;
             if (segmentRetryCount > 3) {
-                switchToNextSource(reason);
+                dropToPlayableLevel(reason);
 
                 return;
             }
@@ -479,6 +553,7 @@
             clearTimeout(recoveryTimer);
             recoveryTimer = null;
             segmentRetryCount = 0;
+            mediaRecoveryCount = 0;
             if (hls) { hls.destroy(); hls = null; }
             hlsUsingProxy = false;
             mp4UsingProxy = false;
@@ -565,11 +640,12 @@
                 });
                 hls.on(Hls.Events.FRAG_LOADED, function () {
                     segmentRetryCount = 0;
+                    mediaRecoveryCount = 0;
                 });
                 hls.on(Hls.Events.ERROR, function (event, data) {
                     console.warn('HLS error:', data.type, data.details, data.fatal);
                     const details = data.details || 'hls';
-                    const recoverable = ['bufferStalledError', 'bufferSeekOverHole', 'bufferAppendError', 'fragParsingError', 'fragLoadError'].includes(details);
+                    const fatal = Boolean(data.fatal);
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
                         if (['manifestLoadError', 'levelLoadError'].includes(details) && !hlsUsingProxy) {
@@ -578,21 +654,48 @@
                             return;
                         }
 
-                        if (recoverable && ! data.fatal) {
+                        if (details === 'fragLoadError' && isSegmentTooLarge(data)) {
+                            dropToPlayableLevel(details);
+                            return;
+                        }
+
+                        if (! fatal && details === 'fragLoadError') {
                             retrySegment(details);
                             return;
                         }
 
+                        if (fatal) {
+                            switchToNextSource(details);
+                        }
+                        return;
+                    }
+
+                    if (data.type === Hls.ErrorTypes.MEDIA_ERROR) {
+                        if (details === 'bufferFullError') {
+                            if (fatal) {
+                                dropToPlayableLevel(details);
+                            }
+                            return;
+                        }
+
+                        if (details === 'bufferStalledError') {
+                            if (fatal) {
+                                recoverMedia(details);
+                            }
+                            return;
+                        }
+
+                        if (['bufferSeekOverHole', 'bufferAppendError', 'fragParsingError'].includes(details)) {
+                            if (fatal) {
+                                recoverMedia(details);
+                            }
+                            return;
+                        }
+                    }
+
+                    if (fatal) {
                         switchToNextSource(details);
-                        return;
                     }
-
-                    if (recoverable) {
-                        retrySegment(details);
-                        return;
-                    }
-
-                    switchToNextSource(details);
                 });
                 return;
             }

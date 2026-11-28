@@ -851,7 +851,9 @@ class AnimeController extends Controller
                     }
 
                     if (strlen($body) > self::MAX_PROXY_BODY_BYTES) {
-                        return response('Segment too large', 502);
+                        return response('Segment too large', 502, [
+                            'X-AniMex-Proxy-Error' => 'segment-too-large',
+                        ]);
                     }
 
                     if ($keyRequested) {
