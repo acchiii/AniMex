@@ -456,9 +456,20 @@ class AnimeController extends Controller
                 'stream' => true,
             ])->toPsrResponse();
 
+            $bodyStream = $psrResponse->getBody();
             $status = $psrResponse->getStatusCode();
             if ($status < 200 || $status >= 300) {
                 if ($status !== 206) {
+                    $errorBody = $bodyStream->getContents();
+                    $bodyStream->close();
+                    if ($status === 403 && str_contains($errorBody, 'Invalid token')) {
+                        $source->forceFill(['expires_at' => now()->subSecond()])->save();
+
+                        return response('Source expired', 410, [
+                            'X-AniMex-Source-Error' => 'source-expired',
+                        ]);
+                    }
+
                     return response('', 502);
                 }
             }
@@ -466,7 +477,6 @@ class AnimeController extends Controller
             $contentType = $psrResponse->getHeaderLine('Content-Type');
             $contentLength = $psrResponse->getHeaderLine('Content-Length');
             $contentRange = $psrResponse->getHeaderLine('Content-Range');
-            $bodyStream = $psrResponse->getBody();
 
             $isHlsSource = $source->type === 'hls' || preg_match('/\.m3u8(?:[?#]|$)/i', $source->url) === 1;
             $isM3u8 = ($contentType && str_contains($contentType, 'mpegurl')) || str_ends_with($url, '.m3u8') || str_contains($url, 'master.txt');
