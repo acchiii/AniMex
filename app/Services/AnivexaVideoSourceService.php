@@ -126,20 +126,38 @@ class AnivexaVideoSourceService
             return ['sources' => [], 'error' => "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}"];
         }
 
+        $sources = [];
+        $subtitles = [];
+        $providers = [];
         $errors = [];
         foreach ($candidates as $candidate) {
-            $result = $this->fetchWatch((string) $candidate['path'], (string) $candidate['provider']);
-            if (! empty($result['sources'])) {
-                return array_merge($result, ['provider' => 'Anivexa/'.$candidate['provider']]);
+            $provider = (string) $candidate['provider'];
+            $result = $this->fetchWatch((string) $candidate['path'], $provider);
+            $added = $this->mergeWatchResult($result, $sources, $subtitles);
+            if ($added > 0) {
+                $providers[] = $provider;
+                if (count($providers) >= 3) {
+                    break;
+                }
+
+                continue;
             }
 
             $errors[] = $result['error'] ?? 'No sources';
         }
 
+        if (empty($sources)) {
+            return [
+                'sources' => [],
+                'subtitles' => [],
+                'error' => 'Anivexa: no playable sources'.(! empty($errors) ? ' ('.implode(' | ', $errors).')' : ''),
+            ];
+        }
+
         return [
-            'sources' => [],
-            'subtitles' => [],
-            'error' => 'Anivexa: no playable sources'.(! empty($errors) ? ' ('.implode(' | ', $errors).')' : ''),
+            'sources' => $sources,
+            'subtitles' => $subtitles,
+            'provider' => 'Anivexa/'.implode('+', $providers),
         ];
     }
 
@@ -201,26 +219,46 @@ class AnivexaVideoSourceService
                     continue;
                 }
 
+                $sources = [];
+                $subtitles = [];
+                $providers = [];
                 $errors = [];
                 foreach ($candidates as $index => $candidate) {
                     $key = $number.':'.$index;
                     $response = $responses[$key] ?? null;
-                    $result = $this->parseWatchResponse($response, (string) $candidate['provider']);
+                    $provider = (string) $candidate['provider'];
+                    $result = $this->parseWatchResponse($response, $provider);
                     if (! empty($result['sources'])) {
-                        $this->markProviderSuccess((string) $candidate['provider']);
-                        $results[$number] = array_merge($result, ['provider' => 'Anivexa/'.$candidate['provider']]);
+                        $this->markProviderSuccess($provider);
+                        $added = $this->mergeWatchResult($result, $sources, $subtitles);
+                        if ($added > 0) {
+                            $providers[] = $provider;
+                            if (count($providers) >= 3) {
+                                break;
+                            }
+                        }
 
-                        continue 2;
+                        continue;
                     }
 
-                    $this->markProviderFailure((string) $candidate['provider']);
+                    $this->markProviderFailure($provider);
                     $errors[] = $result['error'] ?? 'No sources';
                 }
 
+                if (empty($sources)) {
+                    $results[$number] = [
+                        'sources' => [],
+                        'subtitles' => [],
+                        'error' => 'Anivexa: no playable sources'.(! empty($errors) ? ' ('.implode(' | ', $errors).')' : ''),
+                    ];
+
+                    continue;
+                }
+
                 $results[$number] = [
-                    'sources' => [],
-                    'subtitles' => [],
-                    'error' => 'Anivexa: no playable sources'.(! empty($errors) ? ' ('.implode(' | ', $errors).')' : ''),
+                    'sources' => $sources,
+                    'subtitles' => $subtitles,
+                    'provider' => 'Anivexa/'.implode('+', $providers),
                 ];
             }
         }
@@ -682,6 +720,57 @@ class AnivexaVideoSourceService
             'file_path' => $url,
             'is_default' => (bool) (Arr::get($subtitle, 'default') ?? ($language === 'en')),
         ];
+    }
+
+    private function mergeWatchResult(array $result, array &$sources, array &$subtitles): int
+    {
+        $seenSources = [];
+        foreach ($sources as $source) {
+            $url = (string) (Arr::get($source, 'url') ?? '');
+            if ($url !== '') {
+                $seenSources[$url] = true;
+            }
+        }
+
+        $seenSubtitles = [];
+        foreach ($subtitles as $subtitle) {
+            $url = (string) (Arr::get($subtitle, 'file_path') ?? '');
+            if ($url !== '') {
+                $seenSubtitles[$url] = true;
+            }
+        }
+
+        $added = 0;
+        foreach ((array) ($result['sources'] ?? []) as $source) {
+            if (! is_array($source)) {
+                continue;
+            }
+
+            $url = (string) (Arr::get($source, 'url') ?? '');
+            if ($url === '' || isset($seenSources[$url])) {
+                continue;
+            }
+
+            $seenSources[$url] = true;
+            $sources[] = $source;
+            $added++;
+        }
+
+        foreach ((array) ($result['subtitles'] ?? []) as $subtitle) {
+            if (! is_array($subtitle)) {
+                continue;
+            }
+
+            $url = (string) (Arr::get($subtitle, 'file_path') ?? '');
+            if ($url === '' || isset($seenSubtitles[$url])) {
+                continue;
+            }
+
+            $seenSubtitles[$url] = true;
+            $subtitles[] = $subtitle;
+        }
+
+        return $added;
     }
 
     private function hasClientIpToken(string $url): bool

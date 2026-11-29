@@ -333,6 +333,7 @@
         const sourceFailureEndpoint = @json(route('anime.source.failed', ['source' => 0]));
         let sourcePolls = 0;
         let switchingSource = false;
+        let sourceRefreshing = false;
 
         function pollSources() {
             if (!sourcesPending || sourcePolls >= 12) return;
@@ -443,8 +444,39 @@
             const header = headers && (headers['x-animex-proxy-error'] || headers['X-AniMex-Proxy-Error']);
             const rawText = response && response.text;
 
-            return header === 'segment-too-large'
+            return Number(response && response.code) === 413
+                || header === 'segment-too-large'
                 || (typeof rawText === 'string' && rawText.includes('Segment too large'));
+        }
+
+        function isSourceExpired(data) {
+            const response = data && data.response;
+            const headers = response && response.headers;
+            const header = headers && (headers['x-animex-source-error'] || headers['X-AniMex-Source-Error']);
+            const rawText = response && response.text;
+
+            return Number(response && response.code) === 410
+                || header === 'source-expired'
+                || (typeof rawText === 'string' && rawText.includes('Source expired'));
+        }
+
+        function refreshSourcesAndReload(reason) {
+            if (sourceRefreshing) return;
+            sourceRefreshing = true;
+            console.warn('Source expired, refreshing:', reason);
+            fetch(sourcesEndpoint, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'ready') {
+                        window.location.reload();
+                        return;
+                    }
+                    sourceRefreshing = false;
+                })
+                .catch(function () { sourceRefreshing = false; });
         }
 
         function dropToPlayableLevel(reason) {
@@ -527,6 +559,7 @@
             if (nextIndex >= sources.length) {
                 switchingSource = false;
                 showPlayOverlay();
+                refreshSourcesAndReload(reason);
                 return;
             }
 
@@ -649,6 +682,11 @@
                     console.warn('HLS error:', data.type, data.details, data.fatal);
                     const details = data.details || 'hls';
                     const fatal = Boolean(data.fatal);
+
+                    if (isSourceExpired(data)) {
+                        refreshSourcesAndReload(details);
+                        return;
+                    }
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
                         if (['manifestLoadError', 'levelLoadError'].includes(details) && !hlsUsingProxy) {

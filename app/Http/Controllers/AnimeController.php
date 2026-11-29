@@ -850,8 +850,16 @@ class AnimeController extends Controller
                     $candidate = $response->toPsrResponse();
                     $status = $candidate->getStatusCode();
                     if ($status < 200 || $status >= 300) {
-                        $lastError = 'Segment fetch failed with status '.$status;
+                        $errorBody = $candidate->getBody()->getContents();
                         $candidate->getBody()->close();
+                        if ($status === 403 && str_contains($errorBody, 'Invalid token')) {
+                            $source->forceFill(['expires_at' => now()->subSecond()])->save();
+
+                            return response('Source expired', 410, [
+                                'X-AniMex-Source-Error' => 'source-expired',
+                            ]);
+                        }
+                        $lastError = 'Segment fetch failed with status '.$status;
 
                         continue;
                     }
@@ -867,7 +875,7 @@ class AnimeController extends Controller
                     }
 
                     if (strlen($body) > self::MAX_PROXY_BODY_BYTES) {
-                        return response('Segment too large', 502, [
+                        return response('Segment too large', 413, [
                             'X-AniMex-Proxy-Error' => 'segment-too-large',
                         ]);
                     }

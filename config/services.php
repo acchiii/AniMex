@@ -28,6 +28,11 @@ return [
         ))),
     ],
 
+    'vercel_blob' => [
+        'token' => env('VERCEL_BLOB_TOKEN', ''),
+        'base_url' => env('VERCEL_BLOB_BASE_URL', 'https://blob.vercel-storage.com'),
+    ],
+
     'opensubtitles' => [
         'api_key' => env('OPENSUBTITLES_API_KEY', ''),
     ],
