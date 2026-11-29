@@ -5,6 +5,7 @@ namespace App\Http\Controllers;
 use App\Models\AdPosition;
 use App\Models\Anime;
 use App\Models\Comment;
+use App\Models\Download;
 use App\Models\Episode;
 use App\Models\EpisodeSource;
 use App\Models\Favorite;
@@ -15,14 +16,18 @@ use App\Models\WatchHistory;
 use App\Services\AnilistVideoSourceService;
 use App\Services\EpisodeSourceRefreshService;
 use App\Services\EpisodeSourceStoreService;
+use App\Services\HlsDownloadService;
 use App\Services\JimakuService;
 use App\Services\OpenSubtitlesService;
+use App\Services\VercelBlobService;
 use App\Services\ViewTrackerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
+use Illuminate\Support\Str;
+use Throwable;
 
 /** Helper function for auth check */
 function user_check(): bool
@@ -194,7 +199,7 @@ class AnimeController extends Controller
             }
 
             $episode->load('subtitles');
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->safeLog('warning', 'Subtitle retrieval failed', [
                 'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
             ]);
@@ -220,6 +225,86 @@ class AnimeController extends Controller
         app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
 
         return response()->json($this->fetchSourcesOnTheFly($anime, $episode));
+    }
+
+    public function downloadEpisode(Request $request, Anime $anime, Episode $episode)
+    {
+        abort_if($episode->anime_id !== $anime->id, 404);
+
+        $user = Auth::user();
+        if (! $user) {
+            return response()->json(['error' => 'Please log in to download episodes'], 401);
+        }
+
+        $data = $request->validate([
+            'source_id' => 'required|integer',
+            'ad_completed' => 'sometimes|boolean',
+        ]);
+
+        if (! $user->isPremium() && empty($data['ad_completed'])) {
+            return response()->json(['error' => 'Watch the ad to unlock this download'], 403);
+        }
+
+        app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
+
+        $source = EpisodeSource::where('id', $data['source_id'])
+            ->where('episode_id', $episode->id)
+            ->first()
+            ?? EpisodeSource::where('episode_id', $episode->id)
+                ->where('type', 'hls')
+                ->orderByDesc('quality')
+                ->first();
+
+        if (! $source) {
+            return response()->json(['error' => 'No downloadable source is available'], 404);
+        }
+
+        if ($source->type !== 'hls') {
+            return response()->json(['error' => 'This source cannot be downloaded'], 422);
+        }
+
+        $stream = null;
+        try {
+            $stream = app(HlsDownloadService::class)->build($source);
+            $fileSize = is_resource($stream) ? (fstat($stream)['size'] ?? 0) : strlen((string) $stream);
+            $filename = Str::slug($anime->title_english ?: $anime->title).'-episode-'.$episode->number.'.ts';
+            $blobPath = 'animex/'.$anime->id.'/'.$episode->id.'/'.Str::slug($anime->title_english ?: $anime->title).'-'.$episode->number.'.ts';
+
+            $url = app(VercelBlobService::class)->put($blobPath, $stream, 'video/mp2t');
+
+            Download::updateOrCreate(
+                [
+                    'user_id' => $user->id,
+                    'episode_id' => $episode->id,
+                    'quality' => $source->quality,
+                ],
+                [
+                    'status' => 'completed',
+                    'file_size' => $fileSize,
+                    'download_url' => $url,
+                    'expires_at' => now()->addDays(7),
+                ]
+            );
+
+            return response()->json([
+                'url' => $url,
+                'filename' => $filename,
+                'size' => $fileSize,
+            ]);
+        } catch (Throwable $e) {
+            Log::warning('Episode download failed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_id' => $source->id,
+                'error' => $e->getMessage(),
+            ]);
+
+            return response()->json(['error' => $e->getMessage()], 502);
+        } finally {
+            if (is_resource($stream)) {
+                fclose($stream);
+            }
+        }
     }
 
     public function sourceFailed(EpisodeSource $source)
@@ -265,11 +350,11 @@ class AnimeController extends Controller
             } finally {
                 try {
                     $lock->release();
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     $this->safeLog('warning', 'Source fetch lock release failed', ['error' => $e->getMessage()]);
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $this->safeLog('error', 'Source fetch lock failed', [
                 'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
             ]);
@@ -919,11 +1004,11 @@ class AnimeController extends Controller
                     $selectedContentType = 'video/MP2T';
 
                     break;
-                } catch (\Throwable $e) {
+                } catch (Throwable $e) {
                     $lastError = 'Segment fetch error: '.$e->getMessage();
                 }
             }
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             $lastError = 'Segment fetch error: '.$e->getMessage();
         }
 
@@ -1073,7 +1158,7 @@ class AnimeController extends Controller
                 'Cache-Control' => 'public, max-age=86400',
                 'Access-Control-Allow-Origin' => '*',
             ]);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return response('Subtitle proxy error', 502);
         }
     }
@@ -1176,7 +1261,7 @@ class AnimeController extends Controller
     {
         try {
             Log::log($level, $message, $context);
-        } catch (\Throwable $e) {
+        } catch (Throwable $e) {
             return;
         }
     }

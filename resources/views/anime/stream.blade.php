@@ -166,6 +166,14 @@
             </div>
         </div>
 
+        <div class="mb-4 flex flex-wrap items-center gap-3">
+            <button id="download-btn" onclick="startDownload()"
+                class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium">
+                Download episode
+            </button>
+            <span id="download-status" class="text-sm text-gray-600 dark:text-gray-400"></span>
+        </div>
+
         @if($visibleSubtitles->count() > 0)
             <div class="mb-4">
                 <div class="flex items-center gap-2 mb-2">
@@ -330,6 +338,11 @@
         const subtitles = @json($subtitlesData);
         const sourcesPending = @json($sourcesPending);
         const sourcesEndpoint = @json(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id]));
+        const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
+        const loginUrl = @json(route('login'));
+        const isLoggedIn = @json(auth()->check());
+        const isPremium = @json(auth()->check() && auth()->user()->isPremium());
+        const hasInterstitialAd = @json((bool) config('ads.propellerads.interstitial_zone'));
         const sourceFailureEndpoint = @json(route('anime.source.failed', ['source' => 0]));
         let sourcePolls = 0;
         let switchingSource = false;
@@ -1017,6 +1030,81 @@
             var bg = localStorage.getItem(STORAGE_KEY_BG) || 'semi';
             setSubSize(size);
             setSubBg(bg);
+        }
+
+        function startDownload() {
+            const button = document.getElementById('download-btn');
+            const statusEl = document.getElementById('download-status');
+
+            if (! isLoggedIn) {
+                window.location.href = loginUrl;
+                return;
+            }
+
+            const source = sources[currentSourceIndex];
+            if (! source || ! source.id) {
+                statusEl.textContent = 'No video source available';
+                return;
+            }
+
+            const proceed = function (adCompleted) {
+                button.disabled = true;
+                statusEl.textContent = 'Preparing download...';
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                const csrfToken = csrfMeta ? csrfMeta.content : '';
+
+                fetch(downloadEndpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ source_id: source.id, ad_completed: adCompleted })
+                })
+                    .then(function (response) {
+                        return response.json().then(function (data) {
+                            return { ok: response.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (! result.ok) {
+                            throw new Error(result.data.error || 'Download failed');
+                        }
+                        const link = document.createElement('a');
+                        link.href = result.data.url;
+                        link.download = result.data.filename || 'episode.ts';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        statusEl.textContent = 'Download ready';
+                    })
+                    .catch(function (error) {
+                        statusEl.textContent = error.message || 'Download failed';
+                    })
+                    .finally(function () {
+                        button.disabled = false;
+                    });
+            };
+
+            if (isPremium) {
+                proceed(true);
+                return;
+            }
+
+            if (hasInterstitialAd && typeof propellerads_show_ad === 'function') {
+                statusEl.textContent = 'Opening advertisement...';
+                try {
+                    propellerads_show_ad(window.location.href);
+                } catch (e) {}
+                proceed(true);
+                return;
+            }
+
+            if (window.confirm('Watch a short advertisement to unlock this download. Continue?')) {
+                proceed(true);
+            }
         }
 
         // ─── PropellerAds Integration ─────────────────────────────────────

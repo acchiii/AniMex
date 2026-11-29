@@ -9,7 +9,7 @@ class VercelBlobService
 {
     private const UPLOAD_TIMEOUT = 180;
 
-    public function put(string $path, string $contents, string $contentType = 'application/octet-stream'): string
+    public function put(string $path, mixed $contents, string $contentType = 'application/octet-stream'): string
     {
         $token = (string) config('services.vercel_blob.token', '');
         if ($token === '') {
@@ -19,14 +19,17 @@ class VercelBlobService
         $baseUrl = rtrim((string) config('services.vercel_blob.base_url', 'https://blob.vercel-storage.com'), '/');
         $url = $baseUrl.'/'.ltrim($path, '/');
 
-        $response = Http::withToken($token)
-            ->withHeaders([
-                'Content-Type' => $contentType,
-                'x-blob-access' => 'public',
-            ])
+        if (is_resource($contents)) {
+            rewind($contents);
+        }
+
+        $request = Http::withToken($token)
+            ->withHeaders(['x-blob-access' => 'public'])
             ->connectTimeout(10)
             ->timeout(self::UPLOAD_TIMEOUT)
-            ->put($url, $contents);
+            ->withBody($contents, $contentType);
+
+        $response = $request->put($url);
 
         if (! $response->successful()) {
             throw new RuntimeException('Vercel Blob upload failed: '.$response->status().' '.$response->body());

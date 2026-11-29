@@ -166,6 +166,14 @@
             </div>
         </div>
 
+        <div class="mb-4 flex flex-wrap items-center gap-3">
+            <button id="download-btn" onclick="startDownload()"
+                class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium">
+                Download episode
+            </button>
+            <span id="download-status" class="text-sm text-gray-600 dark:text-gray-400"></span>
+        </div>
+
         <?php if($visibleSubtitles->count() > 0): ?>
             <div class="mb-4">
                 <div class="flex items-center gap-2 mb-2">
@@ -327,9 +335,15 @@
         const subtitles = <?php echo json_encode($subtitlesData, 15, 512) ?>;
         const sourcesPending = <?php echo json_encode($sourcesPending, 15, 512) ?>;
         const sourcesEndpoint = <?php echo json_encode(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id])) ?>;
+        const downloadEndpoint = <?php echo json_encode(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id])) ?>;
+        const loginUrl = <?php echo json_encode(route('login'), 15, 512) ?>;
+        const isLoggedIn = <?php echo json_encode(auth()->check(), 15, 512) ?>;
+        const isPremium = <?php echo json_encode(auth()->check() && auth()->user()->isPremium(), 15, 512) ?>;
+        const hasInterstitialAd = <?php echo json_encode((bool) config('ads.propellerads.interstitial_zone'), 15, 512) ?>;
         const sourceFailureEndpoint = <?php echo json_encode(route('anime.source.failed', ['source' => 0]), 512) ?>;
         let sourcePolls = 0;
         let switchingSource = false;
+        let sourceRefreshing = false;
 
         function pollSources() {
             if (!sourcesPending || sourcePolls >= 12) return;
@@ -440,8 +454,39 @@
             const header = headers && (headers['x-animex-proxy-error'] || headers['X-AniMex-Proxy-Error']);
             const rawText = response && response.text;
 
-            return header === 'segment-too-large'
+            return Number(response && response.code) === 413
+                || header === 'segment-too-large'
                 || (typeof rawText === 'string' && rawText.includes('Segment too large'));
+        }
+
+        function isSourceExpired(data) {
+            const response = data && data.response;
+            const headers = response && response.headers;
+            const header = headers && (headers['x-animex-source-error'] || headers['X-AniMex-Source-Error']);
+            const rawText = response && response.text;
+
+            return Number(response && response.code) === 410
+                || header === 'source-expired'
+                || (typeof rawText === 'string' && rawText.includes('Source expired'));
+        }
+
+        function refreshSourcesAndReload(reason) {
+            if (sourceRefreshing) return;
+            sourceRefreshing = true;
+            console.warn('Source expired, refreshing:', reason);
+            fetch(sourcesEndpoint, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin'
+            })
+                .then(function (response) { return response.json(); })
+                .then(function (data) {
+                    if (data.status === 'ready') {
+                        window.location.reload();
+                        return;
+                    }
+                    sourceRefreshing = false;
+                })
+                .catch(function () { sourceRefreshing = false; });
         }
 
         function dropToPlayableLevel(reason) {
@@ -524,6 +569,7 @@
             if (nextIndex >= sources.length) {
                 switchingSource = false;
                 showPlayOverlay();
+                refreshSourcesAndReload(reason);
                 return;
             }
 
@@ -646,6 +692,11 @@
                     console.warn('HLS error:', data.type, data.details, data.fatal);
                     const details = data.details || 'hls';
                     const fatal = Boolean(data.fatal);
+
+                    if (isSourceExpired(data)) {
+                        refreshSourcesAndReload(details);
+                        return;
+                    }
 
                     if (data.type === Hls.ErrorTypes.NETWORK_ERROR) {
                         if (['manifestLoadError', 'levelLoadError'].includes(details) && !hlsUsingProxy) {
@@ -976,6 +1027,81 @@
             var bg = localStorage.getItem(STORAGE_KEY_BG) || 'semi';
             setSubSize(size);
             setSubBg(bg);
+        }
+
+        function startDownload() {
+            const button = document.getElementById('download-btn');
+            const statusEl = document.getElementById('download-status');
+
+            if (! isLoggedIn) {
+                window.location.href = loginUrl;
+                return;
+            }
+
+            const source = sources[currentSourceIndex];
+            if (! source || ! source.id) {
+                statusEl.textContent = 'No video source available';
+                return;
+            }
+
+            const proceed = function (adCompleted) {
+                button.disabled = true;
+                statusEl.textContent = 'Preparing download...';
+                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+                const csrfToken = csrfMeta ? csrfMeta.content : '';
+
+                fetch(downloadEndpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken,
+                        'Accept': 'application/json'
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ source_id: source.id, ad_completed: adCompleted })
+                })
+                    .then(function (response) {
+                        return response.json().then(function (data) {
+                            return { ok: response.ok, data: data };
+                        });
+                    })
+                    .then(function (result) {
+                        if (! result.ok) {
+                            throw new Error(result.data.error || 'Download failed');
+                        }
+                        const link = document.createElement('a');
+                        link.href = result.data.url;
+                        link.download = result.data.filename || 'episode.ts';
+                        document.body.appendChild(link);
+                        link.click();
+                        link.remove();
+                        statusEl.textContent = 'Download ready';
+                    })
+                    .catch(function (error) {
+                        statusEl.textContent = error.message || 'Download failed';
+                    })
+                    .finally(function () {
+                        button.disabled = false;
+                    });
+            };
+
+            if (isPremium) {
+                proceed(true);
+                return;
+            }
+
+            if (hasInterstitialAd && typeof propellerads_show_ad === 'function') {
+                statusEl.textContent = 'Opening advertisement...';
+                try {
+                    propellerads_show_ad(window.location.href);
+                } catch (e) {}
+                proceed(true);
+                return;
+            }
+
+            if (window.confirm('Watch a short advertisement to unlock this download. Continue?')) {
+                proceed(true);
+            }
         }
 
         // ─── PropellerAds Integration ─────────────────────────────────────
