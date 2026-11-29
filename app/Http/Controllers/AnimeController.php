@@ -13,6 +13,7 @@ use App\Models\Studio;
 use App\Models\Subtitle;
 use App\Models\WatchHistory;
 use App\Services\AnilistVideoSourceService;
+use App\Services\EpisodeSourceRefreshService;
 use App\Services\EpisodeSourceStoreService;
 use App\Services\JimakuService;
 use App\Services\OpenSubtitlesService;
@@ -123,10 +124,13 @@ class AnimeController extends Controller
 
         $episode = Episode::where('anime_id', $anime->id)
             ->where('number', $episodeNumber)
-            ->with(['sources' => function ($q) {
-                $q->orderByDesc('quality');
-            }, 'subtitles'])
             ->firstOrFail();
+
+        app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
+
+        $episode->load(['sources' => function ($q) {
+            $q->orderByDesc('quality');
+        }, 'subtitles']);
 
         $sourcesPending = $episode->sources->isEmpty();
 
@@ -212,6 +216,8 @@ class AnimeController extends Controller
     public function sources(Anime $anime, Episode $episode)
     {
         abort_if($episode->anime_id !== $anime->id, 404);
+
+        app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
 
         return response()->json($this->fetchSourcesOnTheFly($anime, $episode));
     }
