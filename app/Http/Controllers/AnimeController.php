@@ -132,13 +132,11 @@ class AnimeController extends Controller
             ->where('number', $episodeNumber)
             ->firstOrFail();
 
-        app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
-
         $episode->load(['sources' => function ($q) {
-            $q->orderByDesc('quality');
+            $q->usable()->orderByDesc('quality');
         }, 'subtitles']);
 
-        $sourcesPending = $episode->sources->isEmpty();
+        $sourcesPending = ! $episode->sources()->exists();
 
         // All episodes for the episode list
         $episodes = $anime->episodes()->orderBy('number')->get();
@@ -154,56 +152,6 @@ class AnimeController extends Controller
                 ['user_id' => $userId, 'episode_id' => $episode->id],
                 ['anime_id' => $anime->id, 'watched_at' => now()]
             );
-        }
-
-        try {
-            // Fetch English subtitles — always try Jimaku first (replaces mislabeled provider subs)
-            // 1. Try Jimaku (by AniList ID) — more accurate/synchronized
-            $hasCachedEnglish = $episode->subtitles()
-                ->where('language', 'en')
-                ->where('file_path', 'like', '%/subtitles/%')
-                ->exists();
-            $jimakuEnglishFound = $hasCachedEnglish;
-            if (! $hasCachedEnglish && $anime->anilist_id) {
-                $jimaku = app(JimakuService::class);
-                $subs = $jimaku->fetchSubtitles(
-                    (int) $anime->anilist_id,
-                    $episodeNumber,
-                    'en'
-                );
-                if (! empty($subs)) {
-                    $episode->subtitles()->where('language', 'en')->delete();
-                    foreach ($subs as $sub) {
-                        Subtitle::create(['episode_id' => $episode->id] + $sub);
-                    }
-                    if ($subs[0]['language'] === 'en') {
-                        $jimakuEnglishFound = true;
-                    }
-                }
-            }
-
-            // 2. Fall back to OpenSubtitles if Jimaku didn't find English subs
-            if (! $jimakuEnglishFound && ! $hasCachedEnglish) {
-                $episode->subtitles()->where('language', 'en')->delete();
-                $os = app(OpenSubtitlesService::class);
-                $subs = $os->fetchSubtitles(
-                    $anime->title_english ?: $anime->title,
-                    $os->guessSeason($episodeNumber),
-                    $episodeNumber,
-                    'en'
-                );
-                if (! empty($subs)) {
-                    foreach ($subs as $sub) {
-                        Subtitle::create(['episode_id' => $episode->id] + $sub);
-                    }
-                }
-            }
-
-            $episode->load('subtitles');
-        } catch (Throwable $e) {
-            $this->safeLog('warning', 'Subtitle retrieval failed', [
-                'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
-            ]);
         }
 
         // Ads

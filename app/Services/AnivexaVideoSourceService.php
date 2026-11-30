@@ -113,7 +113,7 @@ class AnivexaVideoSourceService
         ];
     }
 
-    public function fetchSources(int $anilistId, int $episodeNumber): array
+    public function fetchSources(int $anilistId, int $episodeNumber, bool $fresh = false): array
     {
         $this->lastError = null;
 
@@ -121,7 +121,7 @@ class AnivexaVideoSourceService
             return ['sources' => [], 'error' => 'Anivexa base URL is not configured'];
         }
 
-        $candidates = $this->episodeCandidates($anilistId)[$episodeNumber] ?? [];
+        $candidates = $this->episodeCandidates($anilistId, $fresh)[$episodeNumber] ?? [];
         if (empty($candidates)) {
             return ['sources' => [], 'error' => "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}"];
         }
@@ -132,7 +132,7 @@ class AnivexaVideoSourceService
         $errors = [];
         foreach ($candidates as $candidate) {
             $provider = (string) $candidate['provider'];
-            $result = $this->fetchWatch((string) $candidate['path'], $provider);
+            $result = $this->fetchWatch((string) $candidate['path'], $provider, $fresh);
             $added = $this->mergeWatchResult($result, $sources, $subtitles);
             if ($added > 0) {
                 $providers[] = $provider;
@@ -322,13 +322,15 @@ class AnivexaVideoSourceService
             + ($hasDub ? 50 : 0);
     }
 
-    private function episodeIndex(int $anilistId): array
+    private function episodeIndex(int $anilistId, bool $fresh = false): array
     {
         $providers = $this->activeProviders();
         $cacheKey = 'anivexa:episodes:'.md5($this->baseUrl.'|'.implode(',', $providers).'|'.$anilistId);
-        $cached = $this->cacheGet($cacheKey);
-        if (is_array($cached)) {
-            return $cached;
+        if (! $fresh) {
+            $cached = $this->cacheGet($cacheKey);
+            if (is_array($cached)) {
+                return $cached;
+            }
         }
 
         $chunks = array_values(array_chunk($providers, 3));
@@ -453,9 +455,9 @@ class AnivexaVideoSourceService
         return $result;
     }
 
-    private function episodeCandidates(int $anilistId): array
+    private function episodeCandidates(int $anilistId, bool $fresh = false): array
     {
-        $index = $this->episodeIndex($anilistId);
+        $index = $this->episodeIndex($anilistId, $fresh);
         if (! empty($index['error'])) {
             return [];
         }
@@ -494,18 +496,20 @@ class AnivexaVideoSourceService
         return $candidates;
     }
 
-    private function fetchWatch(string $path, string $provider): array
+    private function fetchWatch(string $path, string $provider, bool $fresh = false): array
     {
         $cacheKey = 'anivexa:watch:'.md5($this->baseUrl.'|'.$path);
-        $cached = $this->cacheGet($cacheKey);
-        if (is_array($cached)) {
-            if (empty($cached['sources'])) {
-                $this->markProviderFailure($provider);
-            } else {
-                $this->markProviderSuccess($provider);
-            }
+        if (! $fresh) {
+            $cached = $this->cacheGet($cacheKey);
+            if (is_array($cached)) {
+                if (empty($cached['sources'])) {
+                    $this->markProviderFailure($provider);
+                } else {
+                    $this->markProviderSuccess($provider);
+                }
 
-            return $cached;
+                return $cached;
+            }
         }
 
         $response = $this->get($this->watchUrl($path));

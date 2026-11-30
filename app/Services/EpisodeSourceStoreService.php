@@ -55,6 +55,74 @@ class EpisodeSourceStoreService
         });
     }
 
+    public function replaceExpired(Episode $episode, array $result, int $expiredSourceId): int
+    {
+        $sources = $this->normalizeSources($result['sources'] ?? []);
+        if ($sources === []) {
+            return 0;
+        }
+
+        $replaced = 0;
+        DB::transaction(function () use ($episode, $sources, $expiredSourceId, $result, &$replaced): void {
+            $expired = EpisodeSource::where('id', $expiredSourceId)
+                ->where('episode_id', $episode->id)
+                ->first();
+            if (! $expired) {
+                return;
+            }
+
+            $provider = (string) $expired->provider;
+            $pool = array_values(array_filter($sources, function (array $source) use ($provider): bool {
+                return $provider !== '' && (string) $source['provider'] === $provider;
+            }));
+            if ($pool === []) {
+                $pool = $sources;
+            }
+
+            $selected = null;
+            foreach ($pool as $source) {
+                if ((string) $source['quality'] === (string) $expired->quality) {
+                    $selected = $source;
+                    break;
+                }
+            }
+            $selected = $selected ?? $pool[0];
+
+            EpisodeSource::create([
+                'episode_id' => $episode->id,
+                'video_server_id' => null,
+                'label' => $selected['label'],
+                'quality' => $selected['quality'],
+                'url' => $selected['url'],
+                'headers' => $selected['headers'],
+                'metadata' => $selected['metadata'],
+                'provider' => $selected['provider'],
+                'expires_at' => now()->addHours(6),
+                'is_active' => $selected['is_active'],
+                'sort_order' => (int) $expired->sort_order,
+                'type' => $selected['type'],
+                'language' => $selected['language'],
+            ]);
+            $expired->delete();
+            $replaced = 1;
+
+            $existing = $episode->subtitles()->get(['language', 'file_path'])
+                ->map(fn ($subtitle) => $subtitle->language.':'.strtolower(basename((string) parse_url($subtitle->file_path, PHP_URL_PATH))))
+                ->all();
+
+            foreach ($this->normalizeSubtitles($result['subtitles'] ?? []) as $subtitle) {
+                $key = $subtitle['language'].':'.strtolower(basename((string) parse_url($subtitle['file_path'], PHP_URL_PATH)));
+                if (in_array($key, $existing, true)) {
+                    continue;
+                }
+                Subtitle::create(['episode_id' => $episode->id] + $subtitle);
+                $existing[] = $key;
+            }
+        });
+
+        return $replaced;
+    }
+
     private function normalizeSources(mixed $sources): array
     {
         if (! is_array($sources)) {

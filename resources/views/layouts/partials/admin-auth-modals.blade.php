@@ -117,6 +117,8 @@ document.getElementById('admin-login-form').addEventListener('submit', function 
         errorEl.textContent = error && error.message ? error.message : 'reCAPTCHA verification failed. Please try again.';
         errorEl.classList.remove('hidden');
     }).finally(function () {
+        if (recaptchaField) recaptchaField.value = '';
+        if (statusEl) statusEl.classList.add('hidden');
         window.clearPendingForm(form);
     });
 });

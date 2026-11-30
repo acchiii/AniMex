@@ -32,17 +32,19 @@ class AnilistVideoSourceService
         $this->anivexa = app(AnivexaVideoSourceService::class);
     }
 
-    public function fetchEpisodeSources(int $anilistId, int $episodeNumber, ?string $animeTitle = null): array
+    public function fetchEpisodeSources(int $anilistId, int $episodeNumber, ?string $animeTitle = null, bool $fresh = false): array
     {
         $cacheKey = 'sources:lookup:'.$anilistId.':'.$episodeNumber.':'.md5((string) $animeTitle);
 
-        try {
-            $cached = Cache::get($cacheKey);
-            if (is_array($cached)) {
-                return $cached;
+        if (! $fresh) {
+            try {
+                $cached = Cache::get($cacheKey);
+                if (is_array($cached)) {
+                    return $cached;
+                }
+            } catch (Throwable $e) {
+                $this->safeLog('warning', 'AnilistVideoSource cache read failed', ['error' => $e->getMessage()]);
             }
-        } catch (Throwable $e) {
-            $this->safeLog('warning', 'AnilistVideoSource cache read failed', ['error' => $e->getMessage()]);
         }
 
         $debug = [
@@ -51,7 +53,7 @@ class AnilistVideoSourceService
             'used_title' => $animeTitle,
         ];
 
-        $result = $this->lookupSources($anilistId, $episodeNumber, $animeTitle);
+        $result = $this->lookupSources($anilistId, $episodeNumber, $animeTitle, $fresh);
         $result['debug'] = $debug;
 
         $seconds = str_starts_with((string) ($result['provider'] ?? ''), 'Anivexa')
@@ -264,14 +266,14 @@ class AnilistVideoSourceService
         ];
     }
 
-    private function lookupSources(int $anilistId, int $episodeNumber, ?string $animeTitle): array
+    private function lookupSources(int $anilistId, int $episodeNumber, ?string $animeTitle, bool $fresh = false): array
     {
         $this->deadline = microtime(true) + self::LOOKUP_SECONDS;
 
         $anivexaError = null;
         if ($this->anivexa->isEnabled()) {
             try {
-                $anivexa = $this->anivexa->fetchSources($anilistId, $episodeNumber);
+                $anivexa = $this->anivexa->fetchSources($anilistId, $episodeNumber, $fresh);
                 if (! empty($anivexa['sources'])) {
                     $this->safeLog('info', 'AnilistVideoSource: Found sources via Anivexa', [
                         'anilist_id' => $anilistId, 'episode' => $episodeNumber,

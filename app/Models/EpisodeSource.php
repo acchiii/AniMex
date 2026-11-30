@@ -20,6 +20,15 @@ class EpisodeSource extends Model
         'last_failed_at' => 'datetime',
     ];
 
+    public function scopeUsable($query)
+    {
+        return $query->where('is_active', true)
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '>', now());
+            });
+    }
+
     public function episode()
     {
         return $this->belongsTo(Episode::class);
