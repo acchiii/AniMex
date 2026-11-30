@@ -236,8 +236,22 @@ class AnimeController extends Controller
             $confirmed = true;
         }
 
-        if (! $confirmed && ! empty($event['completed']) && (string) config('ads.monetag.postback_secret', '') === '') {
-            Cache::put($cacheKey, ['source' => 'frontend', 'at' => now()->timestamp], now()->addMinutes(15));
+        if (! $confirmed && ! empty($event['completed']) && ($event['source'] ?? null) === 'direct_link') {
+            $configuredZone = (string) config('ads.monetag.direct_link.zone_id', '');
+            $configuredUrl = (string) config('ads.monetag.direct_link.url', '');
+            $providedZone = (string) ($event['zone_id'] ?? '');
+            $providedUrl = (string) ($event['url'] ?? '');
+
+            if ($providedZone !== $configuredZone || $providedUrl !== $configuredUrl) {
+                return response()->json(['error' => 'Invalid ad source'], 403);
+            }
+
+            Cache::put($cacheKey, [
+                'source' => 'direct_link',
+                'zone_id' => $configuredZone,
+                'url' => $configuredUrl,
+                'at' => now()->timestamp,
+            ], now()->addMinutes(15));
             $confirmed = true;
         }
 
@@ -245,11 +259,18 @@ class AnimeController extends Controller
             return response()->json(['error' => 'Ad reward was not confirmed'], 403);
         }
 
+        $tokenId = (string) Str::uuid();
         $payload = [
             'u' => (int) Auth::id(),
             'ymid' => $ymid,
+            'jti' => $tokenId,
             'exp' => now()->addMinutes(10)->timestamp,
         ];
+        Cache::put($this->monetagTokenCacheKey($tokenId), [
+            'u' => (int) Auth::id(),
+            'exp' => $payload['exp'],
+        ], now()->addMinutes(10));
+        Cache::forget($cacheKey);
 
         return response()->json(['token' => Crypt::encryptString(json_encode($payload))]);
     }
@@ -866,6 +887,11 @@ class AnimeController extends Controller
         return 'monetag:reward:'.$ymid;
     }
 
+    private function monetagTokenCacheKey(string $tokenId): string
+    {
+        return 'monetag:token:'.$tokenId;
+    }
+
     private function validMonetagAdToken(?string $token): bool
     {
         if (! $token) {
@@ -878,9 +904,17 @@ class AnimeController extends Controller
             return false;
         }
 
-        return is_array($payload)
+        if (! is_array($payload) || (string) ($payload['jti'] ?? '') === '') {
+            return false;
+        }
+
+        $record = Cache::pull($this->monetagTokenCacheKey((string) $payload['jti']));
+
+        return is_array($record)
             && (int) ($payload['u'] ?? 0) === (int) Auth::id()
-            && (int) ($payload['exp'] ?? 0) >= now()->timestamp;
+            && (int) ($record['u'] ?? 0) === (int) Auth::id()
+            && (int) ($payload['exp'] ?? 0) >= now()->timestamp
+            && (int) ($record['exp'] ?? 0) >= now()->timestamp;
     }
 
     private function isValidSourceUrl(string $url): bool

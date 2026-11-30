@@ -167,6 +167,12 @@
                 Download episode
             </button>
             <span id="download-status" class="text-sm text-gray-600 dark:text-gray-400"></span>
+            <button id="download-continue-btn" onclick="return false"
+                class="hidden px-3 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-lg transition text-sm font-medium">
+                Continue download
+            </button>
+            <a id="download-ad-link" href="#" target="_blank" rel="sponsored noopener"
+                class="hidden text-sm text-purple-600 dark:text-purple-400 underline">Open ad manually</a>
         </div>
 
         @if($visibleSubtitles->count() > 0)
@@ -234,6 +240,8 @@
                 </div>
             </div>
         @endif
+
+        <div id="episode-after-list-slot" class="mt-3 min-h-[90px]" data-vignette-slot></div>
 
         {{-- Back btutton with title remove sa --}}
         {{-- <div class="mt-4">
@@ -338,11 +346,23 @@
         const sourcesEndpoint = @json(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id]));
         const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
         const monetagRewardEndpoint = @json(route('ads.monetag.reward-token'));
-        const monetagSdkFunction = @json((string) (config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id'))));
+        const monetagDirectLinkUrl = @json((string) config('ads.monetag.direct_link.url'));
+        const monetagDirectLinkZoneId = @json((string) config('ads.monetag.direct_link.zone_id'));
+        const vignetteZoneId = @json((string) config('ads.monetag.vignette.zone_id'));
+        const vignetteScriptUrl = @json((string) config('ads.monetag.vignette.script_url'));
         const loginUrl = @json(route('login'));
         const isLoggedIn = @json(auth()->check());
         const isPremium = @json(auth()->check() && auth()->user()->isPremium());
         const sourceFailureEndpoint = @json(route('anime.source.failed', ['source' => 0]));
+        if (!window.__animexVignetteLoaded && vignetteZoneId && vignetteScriptUrl) {
+            window.__animexVignetteLoaded = true;
+            (function (s) {
+                s.dataset.zone = vignetteZoneId;
+                s.dataset.cfasync = 'false';
+                s.async = true;
+                s.src = vignetteScriptUrl;
+            })([document.documentElement, document.body].filter(Boolean).pop().appendChild(document.createElement('script')));
+        }
         let sourcePolls = 0;
         let switchingSource = false;
         let sourceRefreshing = false;
@@ -1205,53 +1225,70 @@
                     });
             };
 
+            const requestRewardToken = function (ymid, event) {
+                return fetch(monetagRewardEndpoint, {
+                    method: 'POST',
+                    headers: {
+                        'Content-Type': 'application/json',
+                        'Accept': 'application/json',
+                        'X-CSRF-TOKEN': csrfToken
+                    },
+                    credentials: 'same-origin',
+                    body: JSON.stringify({ ymid: ymid, event: event })
+                }).then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                });
+            };
+
+            const continueBtn = document.getElementById('download-continue-btn');
+            const adLink = document.getElementById('download-ad-link');
+            continueBtn.classList.add('hidden');
+            adLink.classList.add('hidden');
+            continueBtn.onclick = null;
+
             if (isPremium) {
                 proceed('');
                 return;
             }
 
-            const showAd = window[monetagSdkFunction];
-            if (typeof showAd !== 'function') {
-                statusEl.textContent = 'The rewarded ad is still loading. Please try again.';
-                return;
+            const ymid = 'download-' + source.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+            statusEl.textContent = 'Open the ad, then click Continue download.';
+            adLink.href = monetagDirectLinkUrl;
+            adLink.classList.remove('hidden');
+            continueBtn.classList.remove('hidden');
+
+            const opened = window.open(monetagDirectLinkUrl, '_blank', 'noopener,noreferrer');
+            if (! opened) {
+                statusEl.textContent = 'Pop-up was blocked. Open the ad manually, then click Continue download.';
             }
 
-            const ymid = 'download-' + source.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
-            statusEl.textContent = 'Watch the rewarded ad to unlock this download...';
+            continueBtn.onclick = function () {
+                continueBtn.disabled = true;
+                statusEl.textContent = 'Confirming ad...';
 
-            Promise.resolve()
-                .then(function () {
-                    return showAd({ ymid: ymid });
+                requestRewardToken(ymid, {
+                    completed: true,
+                    source: 'direct_link',
+                    zone_id: monetagDirectLinkZoneId,
+                    url: monetagDirectLinkUrl
                 })
-                .then(function (result) {
-                    const event = result && result.event && typeof result.event === 'object'
-                        ? result.event
-                        : (result && typeof result === 'object' ? result : {});
-                    return fetch(monetagRewardEndpoint, {
-                        method: 'POST',
-                        headers: {
-                            'Content-Type': 'application/json',
-                            'Accept': 'application/json',
-                            'X-CSRF-TOKEN': csrfToken
-                        },
-                        credentials: 'same-origin',
-                        body: JSON.stringify({ ymid: ymid, event: event })
+                    .then(function (result) {
+                        if (! result.ok) {
+                            throw new Error(result.data.error || 'Ad reward was not confirmed');
+                        }
+                        continueBtn.classList.add('hidden');
+                        adLink.classList.add('hidden');
+                        proceed(result.data.token);
+                    })
+                    .catch(function (error) {
+                        statusEl.textContent = error && error.message ? error.message : 'Ad reward was not confirmed';
+                    })
+                    .finally(function () {
+                        continueBtn.disabled = false;
                     });
-                })
-                .then(function (response) {
-                    return response.json().then(function (data) {
-                        return { ok: response.ok, data: data };
-                    });
-                })
-                .then(function (result) {
-                    if (! result.ok) {
-                        throw new Error(result.data.error || 'Ad reward was not confirmed');
-                    }
-                    proceed(result.data.token);
-                })
-                .catch(function (error) {
-                    statusEl.textContent = error && error.message ? error.message : 'Ad reward was not confirmed';
-                });
+            };
         }
 
         // ─── Initialization ────────────────────────────────────────────────
