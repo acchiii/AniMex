@@ -136,7 +136,7 @@ class AnimeController extends Controller
             $q->usable()->orderByDesc('quality');
         }, 'subtitles']);
 
-        $sourcesPending = ! $episode->sources()->exists();
+        $sourcesPending = ! $episode->sources()->usable()->exists();
 
         // All episodes for the episode list
         $episodes = $anime->episodes()->orderBy('number')->get();
@@ -167,13 +167,36 @@ class AnimeController extends Controller
         return view('anime.stream', compact('episode', 'anime', 'episodes', 'nextEpisode', 'prevEpisode', 'bannerAd', 'sourcesPending'));
     }
 
-    public function sources(Anime $anime, Episode $episode)
+    public function sources(Request $request, Anime $anime, Episode $episode)
     {
         abort_if($episode->anime_id !== $anime->id, 404);
 
-        app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
+        $refreshService = app(EpisodeSourceRefreshService::class);
+        $expiredId = (int) $request->query('expired', 0);
 
-        return response()->json($this->fetchSourcesOnTheFly($anime, $episode));
+        if ($expiredId > 0) {
+            $refreshService->refreshExpiredSource($anime, $episode, $expiredId);
+        } elseif (! $episode->sources()->usable()->exists()) {
+            $stale = $episode->sources()
+                ->where(function ($query) {
+                    $query->whereNull('expires_at')
+                        ->orWhere('expires_at', '<=', now());
+                })
+                ->orderBy('expires_at')
+                ->first();
+            if ($stale) {
+                $refreshService->refreshExpiredSource($anime, $episode, (int) $stale->id);
+            }
+        }
+
+        $status = $this->fetchSourcesOnTheFly($anime, $episode);
+        if (($status['status'] ?? '') !== 'ready') {
+            return response()->json($status);
+        }
+
+        $this->refreshSubtitles($anime, $episode, (int) $episode->number);
+
+        return response()->json($this->buildSourcesPayload($anime, $episode));
     }
 
     public function monetagPostback(Request $request)
@@ -333,6 +356,116 @@ class AnimeController extends Controller
         return response()->json(['status' => 'ok']);
     }
 
+    private function refreshSubtitles(Anime $anime, Episode $episode, int $episodeNumber): void
+    {
+        try {
+            $hasCachedEnglish = $episode->subtitles()
+                ->where('language', 'en')
+                ->where('file_path', 'like', '%/subtitles/%')
+                ->exists();
+            $jimakuEnglishFound = $hasCachedEnglish;
+
+            if (! $hasCachedEnglish && $anime->anilist_id) {
+                $subs = app(JimakuService::class)->fetchSubtitles((int) $anime->anilist_id, $episodeNumber, 'en');
+                if (! empty($subs)) {
+                    $episode->subtitles()->where('language', 'en')->delete();
+                    foreach ($subs as $sub) {
+                        Subtitle::create(['episode_id' => $episode->id] + $sub);
+                    }
+                    if (($subs[0]['language'] ?? null) === 'en') {
+                        $jimakuEnglishFound = true;
+                    }
+                }
+            }
+
+            if (! $jimakuEnglishFound && ! $hasCachedEnglish) {
+                $episode->subtitles()->where('language', 'en')->delete();
+                $os = app(OpenSubtitlesService::class);
+                $subs = $os->fetchSubtitles(
+                    $anime->title_english ?: $anime->title,
+                    $os->guessSeason($episodeNumber),
+                    $episodeNumber,
+                    'en'
+                );
+                foreach ($subs as $sub) {
+                    Subtitle::create(['episode_id' => $episode->id] + $sub);
+                }
+            }
+        } catch (Throwable $e) {
+            $this->safeLog('warning', 'Subtitle retrieval failed', [
+                'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
+            ]);
+        }
+    }
+
+    private function buildSourcesPayload(Anime $anime, Episode $episode): array
+    {
+        $episode->load(['sources' => function ($query) {
+            $query->usable()->orderByDesc('quality');
+        }, 'subtitles']);
+
+        $sourceWithHeaders = $episode->sources->first(fn ($source) => ! empty($source->headers));
+        $subtitleSourceId = $sourceWithHeaders?->id ?? $episode->sources->first()?->id;
+        $proxyUrl = route('proxy.subtitle');
+
+        $normalizeLanguage = function ($language): ?string {
+            $value = strtolower((string) $language);
+            if (str_starts_with($value, 'ja') || str_starts_with($value, 'jp')) {
+                return 'ja';
+            }
+            if (str_starts_with($value, 'en')) {
+                return 'en';
+            }
+
+            return null;
+        };
+
+        $subtitles = $episode->subtitles
+            ->map(function ($subtitle, $index) use ($normalizeLanguage) {
+                return [
+                    'language' => $normalizeLanguage($subtitle->language),
+                    'label' => (string) $subtitle->label,
+                    'file_path' => (string) $subtitle->file_path,
+                    'is_default' => (bool) $subtitle->is_default,
+                    'position' => $index,
+                ];
+            })
+            ->filter(fn ($subtitle) => $subtitle['language'] !== null)
+            ->sortBy(fn ($subtitle) => $subtitle['language'] === 'en' ? 0 : 1)
+            ->unique('language')
+            ->values()
+            ->map(function ($subtitle) use ($proxyUrl, $subtitleSourceId) {
+                $parsed = parse_url($subtitle['file_path']);
+                $isExternal = $parsed && isset($parsed['host']) && $parsed['host'] !== request()->getHost();
+                $subtitle['proxy_path'] = $isExternal
+                    ? $proxyUrl.'?'.http_build_query(array_filter([
+                        'url' => $subtitle['file_path'],
+                        'source' => $subtitleSourceId,
+                    ]))
+                    : $subtitle['file_path'];
+                unset($subtitle['position']);
+
+                return $subtitle;
+            })
+            ->values()
+            ->all();
+
+        return [
+            'status' => 'ready',
+            'sources' => $episode->sources->map(fn ($source) => [
+                'id' => $source->id,
+                'url' => $source->url,
+                'type' => $source->type ?? 'mp4',
+                'headers' => $source->headers ?? [],
+                'provider' => $source->provider,
+                'metadata' => $source->metadata ?? [],
+                'quality' => $source->quality,
+                'label' => $source->label ?: $source->quality,
+            ])->values()->all(),
+            'subtitles' => $subtitles,
+        ];
+    }
+
     private function fetchSourcesOnTheFly($anime, $episode): array
     {
         try {
@@ -342,7 +475,7 @@ class AnimeController extends Controller
             }
 
             try {
-                if ($episode->sources()->exists()) {
+                if ($episode->sources()->usable()->exists()) {
                     return ['status' => 'ready'];
                 }
 
@@ -570,6 +703,7 @@ class AnimeController extends Controller
 
                         return response('Source expired', 410, [
                             'X-AniMex-Source-Error' => 'source-expired',
+                            'X-AniMex-Source-Id' => (string) $source->id,
                         ]);
                     }
 

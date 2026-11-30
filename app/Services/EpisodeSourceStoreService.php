@@ -55,6 +55,49 @@ class EpisodeSourceStoreService
         });
     }
 
+    public function storeOne(Episode $episode, array $result): ?string
+    {
+        $sources = $this->normalizeSources($result['sources'] ?? []);
+        if ($sources === []) {
+            return null;
+        }
+
+        $selected = null;
+        foreach ($sources as $source) {
+            if ((string) $source['quality'] === '720p') {
+                $selected = $source;
+                break;
+            }
+        }
+        $selected = $selected ?? $sources[0];
+
+        DB::transaction(function () use ($episode, $selected, $result): void {
+            EpisodeSource::create([
+                'episode_id' => $episode->id,
+                'video_server_id' => null,
+                'label' => $selected['label'],
+                'quality' => $selected['quality'],
+                'url' => $selected['url'],
+                'headers' => $selected['headers'],
+                'metadata' => $selected['metadata'],
+                'provider' => $selected['provider'],
+                'expires_at' => now()->addHours(6),
+                'is_active' => $selected['is_active'],
+                'sort_order' => 0,
+                'type' => $selected['type'],
+                'language' => $selected['language'],
+            ]);
+
+            if (! $episode->subtitles()->exists()) {
+                foreach ($this->normalizeSubtitles($result['subtitles'] ?? []) as $subtitle) {
+                    Subtitle::create(['episode_id' => $episode->id] + $subtitle);
+                }
+            }
+        });
+
+        return (string) $selected['quality'];
+    }
+
     public function replaceExpired(Episode $episode, array $result, int $expiredSourceId): int
     {
         $sources = $this->normalizeSources($result['sources'] ?? []);

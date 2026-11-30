@@ -60,13 +60,11 @@ class AdminAniAPIController extends Controller
         $anilistId = (int) ($anime->anilist_id ?? 0);
         abort_if($anilistId <= 0, 422, 'Anime does not have an AniList ID');
 
-        $remaining = $anime->episodes()->whereDoesntHave('sources')->count();
-        $episodes = $anime->episodes()->whereDoesntHave('sources')
+        $episode = $anime->episodes()->whereDoesntHave('sources')
             ->orderBy('number')
-            ->limit(60)
-            ->get();
+            ->first();
 
-        if ($episodes->isEmpty()) {
+        if (! $episode) {
             return redirect()
                 ->route('admin.anime.episodes', $anime)
                 ->with('info', 'All episodes already have sources.');
@@ -76,9 +74,9 @@ class AdminAniAPIController extends Controller
         $service = app(AnilistVideoSourceService::class);
 
         try {
-            $results = $service->fetchEpisodeSourcesBatch(
+            $result = $service->fetchEpisodeSources(
                 $anilistId,
-                $episodes->pluck('number')->all(),
+                (int) $episode->number,
                 $anime->title_english ?: $anime->title
             );
         } catch (\Throwable $e) {
@@ -87,33 +85,22 @@ class AdminAniAPIController extends Controller
                 ->with('error', 'Import failed: source lookup could not be completed.');
         }
 
-        $imported = 0;
-        $errors = [];
-
-        foreach ($episodes as $episode) {
-            $result = $results[(int) $episode->number] ?? null;
-
-            if (! $result || ! empty($result['error']) || empty($result['sources'])) {
-                $errors[] = "Ep {$episode->number}: ".($result['error'] ?? 'No sources');
-
-                continue;
-            }
-
-            app(EpisodeSourceStoreService::class)->store($episode, $result);
-            $imported++;
+        if (! empty($result['error'])) {
+            return redirect()
+                ->route('admin.anime.episodes', $anime)
+                ->with('error', 'Import failed: '.$result['error']);
         }
 
-        $message = "Imported sources for {$imported} episode(s).";
-        if (! empty($errors)) {
-            $message .= ' Errors: '.implode('; ', array_slice($errors, 0, 5));
-        }
-        if ($remaining > $episodes->count()) {
-            $message .= ' Run again to import the remaining episodes.';
+        $quality = app(EpisodeSourceStoreService::class)->storeOne($episode, $result);
+        if ($quality === null) {
+            return redirect()
+                ->route('admin.anime.episodes', $anime)
+                ->with('error', "No video sources found for episode {$episode->number}.");
         }
 
         return redirect()
             ->route('admin.anime.episodes', $anime)
-            ->with($errors ? 'warning' : 'success', $message);
+            ->with('success', "Imported {$quality} source for episode {$episode->number}. Run again for the next episode.");
     }
 
     public function fetchEpisodeList(Request $request, Anime $anime)

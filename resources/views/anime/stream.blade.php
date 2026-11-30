@@ -144,20 +144,10 @@
             </div>
         </div>
 
-        @if($episode->sources->count() > 1)
-            <div class="mb-4">
-                <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Video Source</h3>
-                <div class="flex flex-wrap gap-2">
-                    @foreach($episode->sources as $index => $source)
-                        <button onclick="changeSource({{ $index }})"
-                            class="source-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300 {{ $index === 0 ? 'ring-2 ring-purple-500' : '' }}"
-                            data-index="{{ $index }}">
-                            {{ $source->quality }}@if($source->server) - {{ $source->server->name }}@endif
-                        </button>
-                    @endforeach
-                </div>
-            </div>
-        @endif
+        <div id="source-selector-container" class="mb-4 {{ $episode->sources->count() > 1 ? '' : 'hidden' }}">
+            <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Video Source</h3>
+            <div id="source-buttons" class="flex flex-wrap gap-2"></div>
+        </div>
 
         <div class="mb-4 hidden" id="quality-section">
             <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quality</h3>
@@ -312,9 +302,12 @@
             'url' => $s->url,
             'type' => $s->type ?? 'mp4',
             'headers' => $s->headers ?? [],
-            'provider' => $s->provider,
-            'metadata' => $s->metadata ?? [],
-        ])->values()->all();
+                'provider' => $s->provider,
+                'metadata' => $s->metadata ?? [],
+                'quality' => $s->quality,
+                'label' => $s->label ?: $s->quality,
+            ])->values()->all();
+
 
         $proxySubtitleUrl = route('proxy.subtitle');
         $subtitlesData = $visibleSubtitles->map(fn($s) => [
@@ -360,7 +353,7 @@
                 .then(function (data) {
                     const statusEl = document.getElementById('sources-status');
                     if (data.status === 'ready') {
-                        window.location.reload();
+                        applySourcesPayload(data);
                         return;
                     }
                     if (data.status === 'error') {
@@ -474,18 +467,77 @@
                 || (typeof rawText === 'string' && rawText.includes('Source expired'));
         }
 
-        function refreshSourcesAndReload(reason) {
+        function expiredSourceId(data) {
+            const response = data && data.response;
+            const headers = response && response.headers;
+            if (!headers) return 0;
+            return Number(headers['x-animex-source-id'] || headers['X-AniMex-Source-Id'] || 0);
+        }
+
+        function renderSourceButtons() {
+            const container = document.getElementById('source-selector-container');
+            const box = document.getElementById('source-buttons');
+            if (!container || !box) return;
+
+            box.innerHTML = '';
+            sources.forEach(function (source, index) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'source-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
+                btn.dataset.index = String(index);
+                btn.textContent = source.label || source.quality || ('Source ' + (index + 1));
+                btn.onclick = function () { changeSource(index); };
+                if (index === currentSourceIndex) btn.classList.add('ring-2', 'ring-purple-500');
+                box.appendChild(btn);
+            });
+            container.classList.toggle('hidden', sources.length <= 1);
+        }
+
+        function applySourcesPayload(data) {
+            const activeSource = sources[currentSourceIndex] || null;
+            const nextSources = Array.isArray(data.sources) ? data.sources : [];
+            const nextSubtitles = Array.isArray(data.subtitles) ? data.subtitles : [];
+
+            sources.splice(0, sources.length, ...nextSources);
+            subtitles.splice(0, subtitles.length, ...nextSubtitles);
+            originalVttCache = {};
+            renderSourceButtons();
+
+            const statusEl = document.getElementById('sources-status');
+            if (statusEl) statusEl.textContent = 'Sources refreshed';
+
+            if (sources.length === 0) {
+                sourceRefreshing = false;
+                return;
+            }
+
+            let nextIndex = 0;
+            if (activeSource) {
+                let found = sources.findIndex(function (source) {
+                    return source.provider === activeSource.provider && source.quality === activeSource.quality;
+                });
+                if (found < 0) {
+                    found = sources.findIndex(function (source) { return source.quality === activeSource.quality; });
+                }
+                if (found >= 0) nextIndex = found;
+            }
+            sourceRefreshing = false;
+            changeSource(nextIndex);
+        }
+
+        function refreshSourcesAndReload(reason, expiredId) {
             if (sourceRefreshing) return;
             sourceRefreshing = true;
             console.warn('Source expired, refreshing:', reason);
-            fetch(sourcesEndpoint, {
+            const endpoint = expiredId > 0 ? sourcesEndpoint + '?expired=' + expiredId : sourcesEndpoint;
+            fetch(endpoint, {
                 headers: { 'Accept': 'application/json' },
                 credentials: 'same-origin'
             })
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
                     if (data.status === 'ready') {
-                        window.location.reload();
+                        applySourcesPayload(data);
                         return;
                     }
                     sourceRefreshing = false;
@@ -698,7 +750,7 @@
                     const fatal = Boolean(data.fatal);
 
                     if (isSourceExpired(data)) {
-                        refreshSourcesAndReload(details);
+                        refreshSourcesAndReload(details, expiredSourceId(data));
                         return;
                     }
 
@@ -808,10 +860,7 @@
                 playOverlay.classList.add('hidden');
             }
             loadSource(index);
-            document.querySelectorAll('.source-btn').forEach(btn => {
-                btn.classList.remove('ring-2', 'ring-purple-500');
-            });
-            document.querySelector(`.source-btn[data-index="${index}"]`)?.classList.add('ring-2', 'ring-purple-500');
+            renderSourceButtons();
         }
 
         // ─── Subtitle System ────────────────────────────────────────────────
@@ -1153,6 +1202,7 @@
                 activeSubLang = defaultSubtitleLanguage();
             }
             loadSubSettings();
+            renderSourceButtons();
             pollSources();
             if (sources.length > 0) loadSource(0);
             setTimeout(function () {
