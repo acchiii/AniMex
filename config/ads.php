@@ -3,7 +3,7 @@
 return [
     'monetag' => [
         'domain' => env('MONETAG_DOMAIN', '3nbf4.com'),
-        'zone_id' => env('MONETAG_ZONE_ID', '10996172'),
+        'zone_id' => env('MONETAG_ZONE_ID', '12387585'),
         'tag_url' => env('MONETAG_TAG_URL', ''),
         'sw_enabled' => env('MONETAG_SW_ENABLED', false),
         'sdk_url' => env('MONETAG_SDK_URL', ''),

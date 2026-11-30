@@ -32,6 +32,8 @@
     "CACHE_DRIVER": "database",
     "SESSION_DRIVER": "cookie",
     "LOG_CHANNEL": "stderr",
+    "MONETAG_ZONE_ID": "12387585",
+    "MONETAG_SW_ENABLED": "false",
     "ANIVEXA_PROVIDERS": "anihq,reanime,anikoto,animegg,animenosub,anizone,aniwaves,pahenime,kaa,animedunya,animeonsen,anipm"
   }
 }

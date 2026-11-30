@@ -242,10 +242,11 @@ GQL;
                     Cache::forget('upcoming_anime');
 
                     $sourcesImported = $this->importInitialEpisodeSources($anime);
-                    $message = "Anime imported with {$created} episodes.";
-                    if ($sourcesImported > 0) {
-                        $message .= " Imported one source for {$sourcesImported} episode(s).";
-                    }
+                    $message = $this->appendSourceImportSummary(
+                        $anime,
+                        "Anime imported with {$created} episodes.",
+                        $sourcesImported
+                    );
 
                     return redirect()->route('admin.anime.edit', $anime)->with('success', $message);
                 }
@@ -269,11 +270,23 @@ GQL;
         }
 
         $sourcesImported = $this->importInitialEpisodeSources($anime);
+        $message = $this->appendSourceImportSummary($anime, $message, $sourcesImported);
+
+        return redirect()->route('admin.anime.edit', $anime)->with('success', $message);
+    }
+
+    private function appendSourceImportSummary(Anime $anime, string $message, int $sourcesImported): string
+    {
         if ($sourcesImported > 0) {
             $message .= " Imported one source for {$sourcesImported} episode(s).";
         }
 
-        return redirect()->route('admin.anime.edit', $anime)->with('success', $message);
+        $remaining = $anime->episodes()->whereDoesntHave('sources')->count();
+        if ($remaining > 0) {
+            $message .= " {$remaining} episode(s) still need sources; use Import All Source on the episodes page.";
+        }
+
+        return $message;
     }
 
     private function importInitialEpisodeSources(Anime $anime): int
