@@ -37,12 +37,19 @@
         @include('layouts.partials.recaptcha')
         @include('layouts.partials.auth-modals')
     </div>
-    @if(config('ads.propellerads.interstitial_zone'))
-    <script type="text/javascript" src="//{{ config('ads.propellerads.interstitial_zone') }}.propellerads.com/script.js" async></script>
+    @if(config('ads.monetag.tag_url'))
+    <script async data-cfasync="false" src="{{ config('ads.monetag.tag_url') }}"></script>
     @endif
-    @if(config('ads.propellerads.popunder_zone'))
-    <script type="text/javascript" src="//{{ config('ads.propellerads.popunder_zone') }}.propellerads.com/script.js" async></script>
+    @if(config('ads.monetag.sdk_url'))
+    <script async data-cfasync="false" src="{{ config('ads.monetag.sdk_url') }}" data-zone="{{ config('ads.monetag.zone_id') }}" data-sdk="{{ config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id')) }}"></script>
     @endif
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+            });
+        }
+    </script>
     @stack('scripts')
 </body>
 </html>

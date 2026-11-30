@@ -1,21 +1,12 @@
 <?php
 
 return [
-    /*
-    |--------------------------------------------------------------------------
-    | PropellerAds Configuration
-    |--------------------------------------------------------------------------
-    |
-    | Set your zone IDs from your PropellerAds account.
-    | Leave as null/empty to disable.
-    |
-    | To enable, add to your .env file:
-    |   PROPELLERADS_INTERSTITIAL_ZONE=your_zone_id
-    |   PROPELLERADS_POPUNDER_ZONE=your_zone_id
-    |
-    */
-    'propellerads' => [
-        'interstitial_zone' => env('PROPELLERADS_INTERSTITIAL_ZONE'),
-        'popunder_zone' => env('PROPELLERADS_POPUNDER_ZONE'),
+    'monetag' => [
+        'domain' => env('MONETAG_DOMAIN', '3nbf4.com'),
+        'zone_id' => env('MONETAG_ZONE_ID', '10996172'),
+        'tag_url' => env('MONETAG_TAG_URL', 'https://3nbf4.com/act/files/tag.min.js?z=10996172'),
+        'sdk_url' => env('MONETAG_SDK_URL', ''),
+        'sdk_function' => env('MONETAG_SDK_FUNCTION', ''),
+        'postback_secret' => env('MONETAG_POSTBACK_SECRET', ''),
     ],
 ];

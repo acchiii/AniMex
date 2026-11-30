@@ -24,6 +24,7 @@ use App\Services\ViewTrackerService;
 use Illuminate\Http\Request;
 use Illuminate\Support\Facades\Auth;
 use Illuminate\Support\Facades\Cache;
+use Illuminate\Support\Facades\Crypt;
 use Illuminate\Support\Facades\Http;
 use Illuminate\Support\Facades\Log;
 use Illuminate\Support\Str;
@@ -227,6 +228,75 @@ class AnimeController extends Controller
         return response()->json($this->fetchSourcesOnTheFly($anime, $episode));
     }
 
+    public function monetagPostback(Request $request)
+    {
+        $configuredSecret = (string) config('ads.monetag.postback_secret', '');
+        $providedSecret = (string) $request->query('secret', '');
+        if ($configuredSecret === '' || ! hash_equals($configuredSecret, $providedSecret)) {
+            return response('Forbidden', 403);
+        }
+
+        if ($request->query('reward_event_type') !== 'valued') {
+            return response()->json(['status' => 'ignored']);
+        }
+
+        $ymid = $this->cleanMonetagYmid((string) $request->query('ymid', ''));
+        if ($ymid === '') {
+            return response()->json(['error' => 'Missing ymid'], 422);
+        }
+
+        Cache::put($this->monetagRewardCacheKey($ymid), [
+            'source' => 'postback',
+            'zone_id' => (string) $request->query('zone_id', ''),
+            'at' => now()->timestamp,
+        ], now()->addMinutes(15));
+
+        return response()->json(['status' => 'ok']);
+    }
+
+    public function monetagRewardToken(Request $request)
+    {
+        if (! Auth::check()) {
+            return response()->json(['error' => 'Please log in to watch the ad'], 401);
+        }
+
+        $data = $request->validate([
+            'ymid' => 'required|string|max:120',
+            'event' => 'sometimes|array',
+        ]);
+
+        $ymid = $this->cleanMonetagYmid($data['ymid']);
+        if ($ymid === '') {
+            return response()->json(['error' => 'Invalid ad reference'], 422);
+        }
+
+        $cacheKey = $this->monetagRewardCacheKey($ymid);
+        $confirmed = Cache::has($cacheKey);
+        $event = is_array($data['event'] ?? null) ? $data['event'] : [];
+
+        if (! $confirmed && ($event['reward_event_type'] ?? null) === 'valued') {
+            Cache::put($cacheKey, ['source' => 'frontend', 'at' => now()->timestamp], now()->addMinutes(15));
+            $confirmed = true;
+        }
+
+        if (! $confirmed && ! empty($event['completed']) && (string) config('ads.monetag.postback_secret', '') === '') {
+            Cache::put($cacheKey, ['source' => 'frontend', 'at' => now()->timestamp], now()->addMinutes(15));
+            $confirmed = true;
+        }
+
+        if (! $confirmed) {
+            return response()->json(['error' => 'Ad reward was not confirmed'], 403);
+        }
+
+        $payload = [
+            'u' => (int) Auth::id(),
+            'ymid' => $ymid,
+            'exp' => now()->addMinutes(10)->timestamp,
+        ];
+
+        return response()->json(['token' => Crypt::encryptString(json_encode($payload))]);
+    }
+
     public function downloadEpisode(Request $request, Anime $anime, Episode $episode)
     {
         abort_if($episode->anime_id !== $anime->id, 404);
@@ -238,11 +308,11 @@ class AnimeController extends Controller
 
         $data = $request->validate([
             'source_id' => 'required|integer',
-            'ad_completed' => 'sometimes|boolean',
+            'ad_token' => 'sometimes|string',
         ]);
 
-        if (! $user->isPremium() && empty($data['ad_completed'])) {
-            return response()->json(['error' => 'Watch the ad to unlock this download'], 403);
+        if (! $user->isPremium() && ! $this->validMonetagAdToken($data['ad_token'] ?? null)) {
+            return response()->json(['error' => 'Watch the rewarded ad to unlock this download'], 403);
         }
 
         app(EpisodeSourceRefreshService::class)->refreshIfStale($anime, $episode);
@@ -689,6 +759,33 @@ class AnimeController extends Controller
         );
 
         return $body;
+    }
+
+    private function cleanMonetagYmid(string $ymid): string
+    {
+        return preg_replace('/[^A-Za-z0-9_.-]/', '', $ymid) ?? '';
+    }
+
+    private function monetagRewardCacheKey(string $ymid): string
+    {
+        return 'monetag:reward:'.$ymid;
+    }
+
+    private function validMonetagAdToken(?string $token): bool
+    {
+        if (! $token) {
+            return false;
+        }
+
+        try {
+            $payload = json_decode(Crypt::decryptString($token), true);
+        } catch (Throwable $e) {
+            return false;
+        }
+
+        return is_array($payload)
+            && (int) ($payload['u'] ?? 0) === (int) Auth::id()
+            && (int) ($payload['exp'] ?? 0) >= now()->timestamp;
     }
 
     private function isValidSourceUrl(string $url): bool
