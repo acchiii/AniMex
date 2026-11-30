@@ -128,6 +128,9 @@ Route::middleware(['auth', 'admin'])->prefix('admin')->name('admin.')->group(fun
     Route::delete('/anime/{anime}/episodes/{episode}/sources/{source}', [AdminAnimeController::class, 'destroySource'])->name('anime.episodes.sources.destroy');
 });
 
+Route::get('/ads/monetag/postback', [AnimeController::class, 'monetagPostback'])->name('ads.monetag.postback');
+Route::post('/ads/monetag/reward-token', [AnimeController::class, 'monetagRewardToken'])->middleware('auth')->name('ads.monetag.reward-token');
+
 // API-like AJAX Routes
 Route::get('/anime/{anime}/episodes/{episode}/sources', [AnimeController::class, 'sources'])->name('anime.sources');
 Route::post('/anime/{anime}/episodes/{episode}/download', [AnimeController::class, 'downloadEpisode'])->middleware('auth')->name('anime.download');
