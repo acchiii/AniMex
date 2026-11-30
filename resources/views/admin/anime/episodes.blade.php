@@ -71,10 +71,10 @@
                         Fetch Episodes
                     </button>
                 </form>
-                <form action="{{ route('admin.anime.import-all-sources', $anime) }}" method="POST" class="inline" onsubmit="return confirm('Import one source for the next episode without sources? Prefer 720p when available.') && window.setPendingForm(this)">
+                <form action="{{ route('admin.anime.import-all-sources', $anime) }}" method="POST" class="inline" onsubmit="return confirm('Import one 720p-preferred source for episodes without sources? Click again if there are remaining episodes.') && window.setPendingForm(this)">
                     @csrf
                     <button type="submit" class="text-xs bg-green-600 hover:bg-green-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white">
-                        Import Next Source
+                        Import All Source
                     </button>
                 </form>
             </div>

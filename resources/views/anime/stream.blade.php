@@ -8,6 +8,11 @@
             </div>
         @endif
         <div class="aspect-video bg-black rounded-lg overflow-hidden mb-4 relative" id="player-container">
+            @php
+                $visibleSubtitles = collect();
+                $subtitleSourceId = null;
+                $defaultSubtitleLanguage = null;
+            @endphp
             @if($episode->sources->count())
                 @php
                     $subtitleSource = $episode->sources->first(fn($s) => !empty($s->headers));

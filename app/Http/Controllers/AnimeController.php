@@ -132,6 +132,8 @@ class AnimeController extends Controller
             ->where('number', $episodeNumber)
             ->firstOrFail();
 
+        $this->refreshExpiredSourcesIfNeeded($anime, $episode);
+
         $episode->load(['sources' => function ($q) {
             $q->usable()->orderByDesc('quality');
         }, 'subtitles']);
@@ -171,23 +173,7 @@ class AnimeController extends Controller
     {
         abort_if($episode->anime_id !== $anime->id, 404);
 
-        $refreshService = app(EpisodeSourceRefreshService::class);
-        $expiredId = (int) $request->query('expired', 0);
-
-        if ($expiredId > 0) {
-            $refreshService->refreshExpiredSource($anime, $episode, $expiredId);
-        } elseif (! $episode->sources()->usable()->exists()) {
-            $stale = $episode->sources()
-                ->where(function ($query) {
-                    $query->whereNull('expires_at')
-                        ->orWhere('expires_at', '<=', now());
-                })
-                ->orderBy('expires_at')
-                ->first();
-            if ($stale) {
-                $refreshService->refreshExpiredSource($anime, $episode, (int) $stale->id);
-            }
-        }
+        $this->refreshExpiredSourcesIfNeeded($anime, $episode, (int) $request->query('expired', 0));
 
         $status = $this->fetchSourcesOnTheFly($anime, $episode);
         if (($status['status'] ?? '') !== 'ready') {
@@ -354,6 +340,33 @@ class AnimeController extends Controller
         $source->forceFill(['last_failed_at' => now()])->save();
 
         return response()->json(['status' => 'ok']);
+    }
+
+    private function refreshExpiredSourcesIfNeeded(Anime $anime, Episode $episode, int $expiredId = 0): void
+    {
+        $refreshService = app(EpisodeSourceRefreshService::class);
+
+        if ($expiredId > 0) {
+            $refreshService->refreshExpiredSource($anime, $episode, $expiredId);
+
+            return;
+        }
+
+        if ($episode->sources()->usable()->exists()) {
+            return;
+        }
+
+        $stale = $episode->sources()
+            ->where(function ($query) {
+                $query->whereNull('expires_at')
+                    ->orWhere('expires_at', '<=', now());
+            })
+            ->orderBy('expires_at')
+            ->first();
+
+        if ($stale) {
+            $refreshService->refreshExpiredSource($anime, $episode, (int) $stale->id);
+        }
     }
 
     private function refreshSubtitles(Anime $anime, Episode $episode, int $episodeNumber): void

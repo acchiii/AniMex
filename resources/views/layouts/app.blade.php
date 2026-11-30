@@ -43,6 +43,7 @@
     @if(config('ads.monetag.sdk_url'))
     <script async data-cfasync="false" src="{{ config('ads.monetag.sdk_url') }}" data-zone="{{ config('ads.monetag.zone_id') }}" data-sdk="{{ config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id')) }}"></script>
     @endif
+    @if(config('ads.monetag.sw_enabled'))
     <script>
         if ('serviceWorker' in navigator) {
             window.addEventListener('load', function () {
@@ -50,6 +51,7 @@
             });
         }
     </script>
+    @endif
     @stack('scripts')
 </body>
 </html>

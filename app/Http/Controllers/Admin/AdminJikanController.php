@@ -9,6 +9,7 @@ use App\Models\Genre;
 use App\Models\Studio;
 use App\Services\AniListCatalogService;
 use App\Services\AnilistVideoSourceService;
+use App\Services\EpisodeSourceStoreService;
 use App\Services\JikanService;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Database\UniqueConstraintViolationException;
@@ -19,6 +20,8 @@ use Illuminate\Support\Str;
 
 class AdminJikanController extends Controller
 {
+    private const INITIAL_SOURCE_IMPORT_LIMIT = 10;
+
     protected JikanService $jikan;
 
     protected AniListCatalogService $anilist;
@@ -238,7 +241,13 @@ GQL;
                     Cache::forget('genre_sections');
                     Cache::forget('upcoming_anime');
 
-                    return redirect()->route('admin.anime.edit', $anime)->with('success', "Anime imported with {$created} episodes.");
+                    $sourcesImported = $this->importInitialEpisodeSources($anime);
+                    $message = "Anime imported with {$created} episodes.";
+                    if ($sourcesImported > 0) {
+                        $message .= " Imported one source for {$sourcesImported} episode(s).";
+                    }
+
+                    return redirect()->route('admin.anime.edit', $anime)->with('success', $message);
                 }
             } catch (\Exception $e) {
                 // episode fetch failed, import still succeeded
@@ -259,7 +268,52 @@ GQL;
             $message .= " {$placeholders} episode rows created from metadata.";
         }
 
+        $sourcesImported = $this->importInitialEpisodeSources($anime);
+        if ($sourcesImported > 0) {
+            $message .= " Imported one source for {$sourcesImported} episode(s).";
+        }
+
         return redirect()->route('admin.anime.edit', $anime)->with('success', $message);
+    }
+
+    private function importInitialEpisodeSources(Anime $anime): int
+    {
+        $anilistId = (int) ($anime->anilist_id ?? 0);
+        if ($anilistId <= 0) {
+            return 0;
+        }
+
+        $episodes = $anime->episodes()->whereDoesntHave('sources')
+            ->orderBy('number')
+            ->limit(self::INITIAL_SOURCE_IMPORT_LIMIT)
+            ->get();
+        if ($episodes->isEmpty()) {
+            return 0;
+        }
+
+        try {
+            $results = app(AnilistVideoSourceService::class)->fetchEpisodeSourcesBatch(
+                $anilistId,
+                $episodes->pluck('number')->all(),
+                $anime->title_english ?: $anime->title
+            );
+        } catch (\Throwable $e) {
+            return 0;
+        }
+
+        $store = app(EpisodeSourceStoreService::class);
+        $imported = 0;
+        foreach ($episodes as $episode) {
+            $result = $results[(int) $episode->number] ?? null;
+            if (! $result || empty($result['sources'])) {
+                continue;
+            }
+            if ($store->storeOne($episode, $result) !== null) {
+                $imported++;
+            }
+        }
+
+        return $imported;
     }
 
     private function createPlaceholderEpisodes(Anime $anime, int $count): int
