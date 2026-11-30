@@ -339,10 +339,11 @@
         const sourcesPending = @json($sourcesPending);
         const sourcesEndpoint = @json(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id]));
         const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
+        const monetagRewardEndpoint = @json(route('ads.monetag.reward-token'));
+        const monetagSdkFunction = @json((string) (config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id'))));
         const loginUrl = @json(route('login'));
         const isLoggedIn = @json(auth()->check());
         const isPremium = @json(auth()->check() && auth()->user()->isPremium());
-        const hasInterstitialAd = @json((bool) config('ads.propellerads.interstitial_zone'));
         const sourceFailureEndpoint = @json(route('anime.source.failed', ['source' => 0]));
         let sourcePolls = 0;
         let switchingSource = false;
@@ -1035,6 +1036,8 @@
         function startDownload() {
             const button = document.getElementById('download-btn');
             const statusEl = document.getElementById('download-status');
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.content : '';
 
             if (! isLoggedIn) {
                 window.location.href = loginUrl;
@@ -1047,11 +1050,9 @@
                 return;
             }
 
-            const proceed = function (adCompleted) {
+            const proceed = function (adToken) {
                 button.disabled = true;
                 statusEl.textContent = 'Preparing download...';
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const csrfToken = csrfMeta ? csrfMeta.content : '';
 
                 fetch(downloadEndpoint, {
                     method: 'POST',
@@ -1061,7 +1062,7 @@
                         'Accept': 'application/json'
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ source_id: source.id, ad_completed: adCompleted })
+                    body: JSON.stringify({ source_id: source.id, ad_token: adToken || '' })
                 })
                     .then(function (response) {
                         return response.json().then(function (data) {
@@ -1089,43 +1090,53 @@
             };
 
             if (isPremium) {
-                proceed(true);
+                proceed('');
                 return;
             }
 
-            if (hasInterstitialAd && typeof propellerads_show_ad === 'function') {
-                statusEl.textContent = 'Opening advertisement...';
-                try {
-                    propellerads_show_ad(window.location.href);
-                } catch (e) {}
-                proceed(true);
+            const showAd = window[monetagSdkFunction];
+            if (typeof showAd !== 'function') {
+                statusEl.textContent = 'The rewarded ad is still loading. Please try again.';
                 return;
             }
 
-            if (window.confirm('Watch a short advertisement to unlock this download. Continue?')) {
-                proceed(true);
-            }
+            const ymid = 'download-' + source.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+            statusEl.textContent = 'Watch the rewarded ad to unlock this download...';
+
+            Promise.resolve()
+                .then(function () {
+                    return showAd({ ymid: ymid });
+                })
+                .then(function (result) {
+                    const event = result && result.event && typeof result.event === 'object'
+                        ? result.event
+                        : (result && typeof result === 'object' ? result : {});
+                    return fetch(monetagRewardEndpoint, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({ ymid: ymid, event: event })
+                    });
+                })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (! result.ok) {
+                        throw new Error(result.data.error || 'Ad reward was not confirmed');
+                    }
+                    proceed(result.data.token);
+                })
+                .catch(function (error) {
+                    statusEl.textContent = error && error.message ? error.message : 'Ad reward was not confirmed';
+                });
         }
-
-        // ─── PropellerAds Integration ─────────────────────────────────────
-        //
-        // To enable, set these in your .env file:
-        //   PROPELLERADS_INTERSTITIAL_ZONE=your_zone_id
-        //   PROPELLERADS_POPUNDER_ZONE=your_zone_id
-        //
-        // Base scripts are loaded from layouts/app.blade.php.
-        // Interstitial (full-screen pre-roll): auto-fires when script loads.
-        //   To trigger manually: propellerads_show_ad(window.location.href)
-        // Pop-under: fires once on first user click below.
-
-        @if(config('ads.propellerads.popunder_zone'))
-        document.addEventListener('click', function popunderOnce() {
-            if (typeof propellerads_popunder === 'function') {
-                try { propellerads_popunder(window.location.href); } catch (e) {}
-            }
-            document.removeEventListener('click', popunderOnce);
-        }, { once: true });
-        @endif
 
         // ─── Initialization ────────────────────────────────────────────────
 

@@ -25,6 +25,8 @@
                             <input type="password" name="password" required class="w-full bg-gray-50 dark:bg-white/5 border border-gray-300 dark:border-gray-700 rounded-lg px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition">
                         </div>
 
+                        <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
+                        <div id="admin-login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
                         <div id="admin-login-error" class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>
 
                         <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-lg text-sm font-medium transition shadow-sm shadow-purple-600/25">
@@ -44,6 +46,7 @@ function openAdminAuthModal() {
     if (!modal) return;
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
+    if (window.ensureRecaptcha) window.ensureRecaptcha().catch(function () {});
 }
 
 function closeAdminAuthModal() {
@@ -53,6 +56,11 @@ function closeAdminAuthModal() {
     document.body.style.overflow = '';
     const errorEl = document.getElementById('admin-login-error');
     if (errorEl) errorEl.classList.add('hidden');
+    const form = document.getElementById('admin-login-form');
+    const field = form ? form.querySelector('[data-recaptcha-field]') : null;
+    if (field) field.value = '';
+    const statusEl = document.getElementById('admin-login-recaptcha-status');
+    if (statusEl) statusEl.classList.add('hidden');
 }
 
 function showAdminAuthError(errorEl, data, fallback) {
@@ -71,11 +79,21 @@ document.getElementById('admin-login-form').addEventListener('submit', function 
     if (!window.setPendingForm(form)) return;
 
     const errorEl = document.getElementById('admin-login-error');
+    const statusEl = document.getElementById('admin-login-recaptcha-status');
+    const recaptchaField = form.querySelector('[data-recaptcha-field]');
     errorEl.classList.add('hidden');
 
     window.getRecaptchaToken('admin_login').then(function (token) {
+        if (window.recaptchaEnabled && recaptchaField) {
+            recaptchaField.value = token;
+        }
+        if (statusEl) {
+            statusEl.textContent = 'Verifying request...';
+            statusEl.classList.remove('hidden');
+        }
+
         const formData = Object.fromEntries(new FormData(form));
-        if (window.recaptchaEnabled) {
+        if (window.recaptchaEnabled && token && !formData['g-recaptcha-response']) {
             formData['g-recaptcha-response'] = token;
         }
 

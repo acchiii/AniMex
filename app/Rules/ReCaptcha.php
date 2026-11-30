@@ -5,6 +5,7 @@ namespace App\Rules;
 use Closure;
 use Illuminate\Contracts\Validation\ValidationRule;
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Facades\Log;
 use Throwable;
 
 class ReCaptcha implements ValidationRule
@@ -46,6 +47,11 @@ class ReCaptcha implements ValidationRule
         }
 
         if (! $response->successful() || ! is_array($result) || ! ($result['success'] ?? false)) {
+            Log::warning('reCAPTCHA siteverify failed', [
+                'status' => $response->status(),
+                'errors' => is_array($result) ? ($result['error-codes'] ?? []) : [],
+                'expected_action' => $this->action,
+            ]);
             $fail('The reCAPTCHA verification failed. Please try again.');
 
             return;
@@ -53,12 +59,22 @@ class ReCaptcha implements ValidationRule
 
         $score = $result['score'] ?? null;
         if ($this->minScore > 0 && (! is_numeric($score) || (float) $score < $this->minScore)) {
+            Log::warning('reCAPTCHA score rejected', [
+                'score' => $score,
+                'action' => $result['action'] ?? null,
+                'expected_action' => $this->action,
+            ]);
             $fail('The reCAPTCHA verification failed. Please try again.');
 
             return;
         }
 
         if ($this->action !== '' && ($result['action'] ?? null) !== $this->action) {
+            Log::warning('reCAPTCHA action rejected', [
+                'score' => $score,
+                'action' => $result['action'] ?? null,
+                'expected_action' => $this->action,
+            ]);
             $fail('The reCAPTCHA verification failed. Please try again.');
         }
     }

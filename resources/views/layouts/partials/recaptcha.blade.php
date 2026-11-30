@@ -41,7 +41,16 @@
                 }, 8000);
 
                 grecaptcha.ready(function () {
-                    grecaptcha.execute(window.recaptchaSiteKey, { action: action }).then(function (token) {
+                    let execution;
+                    try {
+                        execution = grecaptcha.execute(window.recaptchaSiteKey, { action: action });
+                    } catch (e) {
+                        clearTimeout(timeout);
+                        reject(new Error('reCAPTCHA verification failed. Please try again.'));
+                        return;
+                    }
+
+                    Promise.resolve(execution).then(function (token) {
                         clearTimeout(timeout);
                         if (!token) {
                             reject(new Error('reCAPTCHA verification failed. Please try again.'));
