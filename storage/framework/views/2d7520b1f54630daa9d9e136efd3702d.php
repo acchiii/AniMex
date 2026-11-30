@@ -37,12 +37,19 @@
         <?php echo $__env->make('layouts.partials.recaptcha', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
         <?php echo $__env->make('layouts.partials.auth-modals', array_diff_key(get_defined_vars(), ['__data' => 1, '__path' => 1]))->render(); ?>
     </div>
-    <?php if(config('ads.propellerads.interstitial_zone')): ?>
-    <script type="text/javascript" src="//<?php echo e(config('ads.propellerads.interstitial_zone')); ?>.propellerads.com/script.js" async></script>
+    <?php if(config('ads.monetag.tag_url')): ?>
+    <script async data-cfasync="false" src="<?php echo e(config('ads.monetag.tag_url')); ?>"></script>
     <?php endif; ?>
-    <?php if(config('ads.propellerads.popunder_zone')): ?>
-    <script type="text/javascript" src="//<?php echo e(config('ads.propellerads.popunder_zone')); ?>.propellerads.com/script.js" async></script>
+    <?php if(config('ads.monetag.sdk_url')): ?>
+    <script async data-cfasync="false" src="<?php echo e(config('ads.monetag.sdk_url')); ?>" data-zone="<?php echo e(config('ads.monetag.zone_id')); ?>" data-sdk="<?php echo e(config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id'))); ?>"></script>
     <?php endif; ?>
+    <script>
+        if ('serviceWorker' in navigator) {
+            window.addEventListener('load', function () {
+                navigator.serviceWorker.register('/sw.js', { scope: '/' }).catch(function () {});
+            });
+        }
+    </script>
     <?php echo $__env->yieldPushContent('scripts'); ?>
 </body>
 </html>

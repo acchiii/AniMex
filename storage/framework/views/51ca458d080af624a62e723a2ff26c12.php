@@ -144,20 +144,10 @@
             </div>
         </div>
 
-        <?php if($episode->sources->count() > 1): ?>
-            <div class="mb-4">
-                <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Video Source</h3>
-                <div class="flex flex-wrap gap-2">
-                    <?php $__currentLoopData = $episode->sources; $__env->addLoop($__currentLoopData); foreach($__currentLoopData as $index => $source): $__env->incrementLoopIndices(); $loop = $__env->getLastLoop(); ?>
-                        <button onclick="changeSource(<?php echo e($index); ?>)"
-                            class="source-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300 <?php echo e($index === 0 ? 'ring-2 ring-purple-500' : ''); ?>"
-                            data-index="<?php echo e($index); ?>">
-                            <?php echo e($source->quality); ?><?php if($source->server): ?> - <?php echo e($source->server->name); ?><?php endif; ?>
-                        </button>
-                    <?php endforeach; $__env->popLoop(); $loop = $__env->getLastLoop(); ?>
-                </div>
-            </div>
-        <?php endif; ?>
+        <div id="source-selector-container" class="mb-4 <?php echo e($episode->sources->count() > 1 ? '' : 'hidden'); ?>">
+            <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Video Source</h3>
+            <div id="source-buttons" class="flex flex-wrap gap-2"></div>
+        </div>
 
         <div class="mb-4 hidden" id="quality-section">
             <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quality</h3>
@@ -309,9 +299,12 @@
             'url' => $s->url,
             'type' => $s->type ?? 'mp4',
             'headers' => $s->headers ?? [],
-            'provider' => $s->provider,
-            'metadata' => $s->metadata ?? [],
-        ])->values()->all();
+                'provider' => $s->provider,
+                'metadata' => $s->metadata ?? [],
+                'quality' => $s->quality,
+                'label' => $s->label ?: $s->quality,
+            ])->values()->all();
+
 
         $proxySubtitleUrl = route('proxy.subtitle');
         $subtitlesData = $visibleSubtitles->map(fn($s) => [
@@ -336,10 +329,11 @@
         const sourcesPending = <?php echo json_encode($sourcesPending, 15, 512) ?>;
         const sourcesEndpoint = <?php echo json_encode(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id])) ?>;
         const downloadEndpoint = <?php echo json_encode(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id])) ?>;
+        const monetagRewardEndpoint = <?php echo json_encode(route('ads.monetag.reward-token'), 15, 512) ?>;
+        const monetagSdkFunction = <?php echo json_encode((string) (config('ads.monetag.sdk_function') ?: ('show_'.config('ads.monetag.zone_id'))), 15, 512) ?>;
         const loginUrl = <?php echo json_encode(route('login'), 15, 512) ?>;
         const isLoggedIn = <?php echo json_encode(auth()->check(), 15, 512) ?>;
         const isPremium = <?php echo json_encode(auth()->check() && auth()->user()->isPremium(), 15, 512) ?>;
-        const hasInterstitialAd = <?php echo json_encode((bool) config('ads.propellerads.interstitial_zone'), 15, 512) ?>;
         const sourceFailureEndpoint = <?php echo json_encode(route('anime.source.failed', ['source' => 0]), 512) ?>;
         let sourcePolls = 0;
         let switchingSource = false;
@@ -356,7 +350,7 @@
                 .then(function (data) {
                     const statusEl = document.getElementById('sources-status');
                     if (data.status === 'ready') {
-                        window.location.reload();
+                        applySourcesPayload(data);
                         return;
                     }
                     if (data.status === 'error') {
@@ -470,18 +464,77 @@
                 || (typeof rawText === 'string' && rawText.includes('Source expired'));
         }
 
-        function refreshSourcesAndReload(reason) {
+        function expiredSourceId(data) {
+            const response = data && data.response;
+            const headers = response && response.headers;
+            if (!headers) return 0;
+            return Number(headers['x-animex-source-id'] || headers['X-AniMex-Source-Id'] || 0);
+        }
+
+        function renderSourceButtons() {
+            const container = document.getElementById('source-selector-container');
+            const box = document.getElementById('source-buttons');
+            if (!container || !box) return;
+
+            box.innerHTML = '';
+            sources.forEach(function (source, index) {
+                const btn = document.createElement('button');
+                btn.type = 'button';
+                btn.className = 'source-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
+                btn.dataset.index = String(index);
+                btn.textContent = source.label || source.quality || ('Source ' + (index + 1));
+                btn.onclick = function () { changeSource(index); };
+                if (index === currentSourceIndex) btn.classList.add('ring-2', 'ring-purple-500');
+                box.appendChild(btn);
+            });
+            container.classList.toggle('hidden', sources.length <= 1);
+        }
+
+        function applySourcesPayload(data) {
+            const activeSource = sources[currentSourceIndex] || null;
+            const nextSources = Array.isArray(data.sources) ? data.sources : [];
+            const nextSubtitles = Array.isArray(data.subtitles) ? data.subtitles : [];
+
+            sources.splice(0, sources.length, ...nextSources);
+            subtitles.splice(0, subtitles.length, ...nextSubtitles);
+            originalVttCache = {};
+            renderSourceButtons();
+
+            const statusEl = document.getElementById('sources-status');
+            if (statusEl) statusEl.textContent = 'Sources refreshed';
+
+            if (sources.length === 0) {
+                sourceRefreshing = false;
+                return;
+            }
+
+            let nextIndex = 0;
+            if (activeSource) {
+                let found = sources.findIndex(function (source) {
+                    return source.provider === activeSource.provider && source.quality === activeSource.quality;
+                });
+                if (found < 0) {
+                    found = sources.findIndex(function (source) { return source.quality === activeSource.quality; });
+                }
+                if (found >= 0) nextIndex = found;
+            }
+            sourceRefreshing = false;
+            changeSource(nextIndex);
+        }
+
+        function refreshSourcesAndReload(reason, expiredId) {
             if (sourceRefreshing) return;
             sourceRefreshing = true;
             console.warn('Source expired, refreshing:', reason);
-            fetch(sourcesEndpoint, {
+            const endpoint = expiredId > 0 ? sourcesEndpoint + '?expired=' + expiredId : sourcesEndpoint;
+            fetch(endpoint, {
                 headers: { 'Accept': 'application/json' },
                 credentials: 'same-origin'
             })
                 .then(function (response) { return response.json(); })
                 .then(function (data) {
                     if (data.status === 'ready') {
-                        window.location.reload();
+                        applySourcesPayload(data);
                         return;
                     }
                     sourceRefreshing = false;
@@ -694,7 +747,7 @@
                     const fatal = Boolean(data.fatal);
 
                     if (isSourceExpired(data)) {
-                        refreshSourcesAndReload(details);
+                        refreshSourcesAndReload(details, expiredSourceId(data));
                         return;
                     }
 
@@ -804,10 +857,7 @@
                 playOverlay.classList.add('hidden');
             }
             loadSource(index);
-            document.querySelectorAll('.source-btn').forEach(btn => {
-                btn.classList.remove('ring-2', 'ring-purple-500');
-            });
-            document.querySelector(`.source-btn[data-index="${index}"]`)?.classList.add('ring-2', 'ring-purple-500');
+            renderSourceButtons();
         }
 
         // ─── Subtitle System ────────────────────────────────────────────────
@@ -1032,6 +1082,8 @@
         function startDownload() {
             const button = document.getElementById('download-btn');
             const statusEl = document.getElementById('download-status');
+            const csrfMeta = document.querySelector('meta[name="csrf-token"]');
+            const csrfToken = csrfMeta ? csrfMeta.content : '';
 
             if (! isLoggedIn) {
                 window.location.href = loginUrl;
@@ -1044,11 +1096,9 @@
                 return;
             }
 
-            const proceed = function (adCompleted) {
+            const proceed = function (adToken) {
                 button.disabled = true;
                 statusEl.textContent = 'Preparing download...';
-                const csrfMeta = document.querySelector('meta[name="csrf-token"]');
-                const csrfToken = csrfMeta ? csrfMeta.content : '';
 
                 fetch(downloadEndpoint, {
                     method: 'POST',
@@ -1058,7 +1108,7 @@
                         'Accept': 'application/json'
                     },
                     credentials: 'same-origin',
-                    body: JSON.stringify({ source_id: source.id, ad_completed: adCompleted })
+                    body: JSON.stringify({ source_id: source.id, ad_token: adToken || '' })
                 })
                     .then(function (response) {
                         return response.json().then(function (data) {
@@ -1086,43 +1136,53 @@
             };
 
             if (isPremium) {
-                proceed(true);
+                proceed('');
                 return;
             }
 
-            if (hasInterstitialAd && typeof propellerads_show_ad === 'function') {
-                statusEl.textContent = 'Opening advertisement...';
-                try {
-                    propellerads_show_ad(window.location.href);
-                } catch (e) {}
-                proceed(true);
+            const showAd = window[monetagSdkFunction];
+            if (typeof showAd !== 'function') {
+                statusEl.textContent = 'The rewarded ad is still loading. Please try again.';
                 return;
             }
 
-            if (window.confirm('Watch a short advertisement to unlock this download. Continue?')) {
-                proceed(true);
-            }
+            const ymid = 'download-' + source.id + '-' + Date.now() + '-' + Math.random().toString(36).slice(2, 8);
+            statusEl.textContent = 'Watch the rewarded ad to unlock this download...';
+
+            Promise.resolve()
+                .then(function () {
+                    return showAd({ ymid: ymid });
+                })
+                .then(function (result) {
+                    const event = result && result.event && typeof result.event === 'object'
+                        ? result.event
+                        : (result && typeof result === 'object' ? result : {});
+                    return fetch(monetagRewardEndpoint, {
+                        method: 'POST',
+                        headers: {
+                            'Content-Type': 'application/json',
+                            'Accept': 'application/json',
+                            'X-CSRF-TOKEN': csrfToken
+                        },
+                        credentials: 'same-origin',
+                        body: JSON.stringify({ ymid: ymid, event: event })
+                    });
+                })
+                .then(function (response) {
+                    return response.json().then(function (data) {
+                        return { ok: response.ok, data: data };
+                    });
+                })
+                .then(function (result) {
+                    if (! result.ok) {
+                        throw new Error(result.data.error || 'Ad reward was not confirmed');
+                    }
+                    proceed(result.data.token);
+                })
+                .catch(function (error) {
+                    statusEl.textContent = error && error.message ? error.message : 'Ad reward was not confirmed';
+                });
         }
-
-        // ─── PropellerAds Integration ─────────────────────────────────────
-        //
-        // To enable, set these in your .env file:
-        //   PROPELLERADS_INTERSTITIAL_ZONE=your_zone_id
-        //   PROPELLERADS_POPUNDER_ZONE=your_zone_id
-        //
-        // Base scripts are loaded from layouts/app.blade.php.
-        // Interstitial (full-screen pre-roll): auto-fires when script loads.
-        //   To trigger manually: propellerads_show_ad(window.location.href)
-        // Pop-under: fires once on first user click below.
-
-        <?php if(config('ads.propellerads.popunder_zone')): ?>
-        document.addEventListener('click', function popunderOnce() {
-            if (typeof propellerads_popunder === 'function') {
-                try { propellerads_popunder(window.location.href); } catch (e) {}
-            }
-            document.removeEventListener('click', popunderOnce);
-        }, { once: true });
-        <?php endif; ?>
 
         // ─── Initialization ────────────────────────────────────────────────
 
@@ -1139,6 +1199,7 @@
                 activeSubLang = defaultSubtitleLanguage();
             }
             loadSubSettings();
+            renderSourceButtons();
             pollSources();
             if (sources.length > 0) loadSource(0);
             setTimeout(function () {

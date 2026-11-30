@@ -122,7 +122,6 @@ document.addEventListener('keydown', function(e) {
     if (e.key === 'Escape') {
         const menu = document.getElementById('mobile-menu');
         if (!menu.classList.contains('hidden')) toggleMobileMenu();
-        closeAuthModal();
     }
 });
 </script>

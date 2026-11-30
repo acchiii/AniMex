@@ -91,3 +91,19 @@
 #19 {main}
 "} 
 [2026-11-29 05:23:58] local.INFO: AnilistVideoSource: Found sources via Anivexa {"anilist_id":127090,"episode":1} 
+[2026-11-30 10:13:23] local.ERROR: Uncaught ErrorException: file_put_contents(/tmp/opencode/stream-inline.js): Failed to open stream: No such file or directory in Command line code:1
+Stack trace:
+#0 C:\xampp\htdocs\AniMex\vendor\laravel\framework\src\Illuminate\Foundation\Bootstrap\HandleExceptions.php(258): Illuminate\Foundation\Bootstrap\HandleExceptions->handleError(2, 'file_put_conten...', 'Command line co...', 1)
+#1 [internal function]: Illuminate\Foundation\Bootstrap\HandleExceptions->Illuminate\Foundation\Bootstrap\{closure}(2, 'file_put_conten...', 'Command line co...', 1)
+#2 Command line code(1): file_put_contents('/tmp/opencode/s...', '\n        const ...')
+#3 {main}
+  thrown {"exception":"[object] (Symfony\\Component\\ErrorHandler\\Error\\FatalError(code: 0): Uncaught ErrorException: file_put_contents(/tmp/opencode/stream-inline.js): Failed to open stream: No such file or directory in Command line code:1
+Stack trace:
+#0 C:\\xampp\\htdocs\\AniMex\\vendor\\laravel\\framework\\src\\Illuminate\\Foundation\\Bootstrap\\HandleExceptions.php(258): Illuminate\\Foundation\\Bootstrap\\HandleExceptions->handleError(2, 'file_put_conten...', 'Command line co...', 1)
+#1 [internal function]: Illuminate\\Foundation\\Bootstrap\\HandleExceptions->Illuminate\\Foundation\\Bootstrap\\{closure}(2, 'file_put_conten...', 'Command line co...', 1)
+#2 Command line code(1): file_put_contents('/tmp/opencode/s...', '\\n        const ...')
+#3 {main}
+  thrown at Command line code:1)
+[stacktrace]
+#0 {main}
+"} 

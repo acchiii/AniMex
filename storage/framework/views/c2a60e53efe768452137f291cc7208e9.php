@@ -70,10 +70,10 @@
                         Fetch Episodes
                     </button>
                 </form>
-                <form action="<?php echo e(route('admin.anime.import-all-sources', $anime)); ?>" method="POST" class="inline" onsubmit="return confirm('Import sources for ALL episodes without sources? This may take a while.') && window.setPendingForm(this)">
+                <form action="<?php echo e(route('admin.anime.import-all-sources', $anime)); ?>" method="POST" class="inline" onsubmit="return confirm('Import one source for the next episode without sources? Prefer 720p when available.') && window.setPendingForm(this)">
                     <?php echo csrf_field(); ?>
                     <button type="submit" class="text-xs bg-green-600 hover:bg-green-700 px-2.5 py-1.5 rounded-lg transition font-medium text-white">
-                        Import All Sources
+                        Import Next Source
                     </button>
                 </form>
             </div>
