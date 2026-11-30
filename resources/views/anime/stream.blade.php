@@ -346,6 +346,9 @@
         let sourcePolls = 0;
         let switchingSource = false;
         let sourceRefreshing = false;
+        let playPromise = null;
+        const blockedLevels = new Set();
+        const blockedSources = new Set();
 
         function pollSources() {
             if (!sourcesPending || sourcePolls >= 12) return;
@@ -438,6 +441,43 @@
             playOverlay.classList.remove('hidden');
         }
 
+        function cancelPendingPlay() {
+            if (!playPromise) return;
+            playPromise.catch(function () {});
+            playPromise = null;
+        }
+
+        function playPlayer() {
+            if (playPromise) return playPromise;
+
+            let pending;
+            try {
+                pending = player.play();
+            } catch (e) {
+                pending = Promise.reject(e);
+            }
+
+            playPromise = pending
+                .catch(function (e) {
+                    console.warn('playPlayer failed:', e);
+                    showPlayOverlay();
+                })
+                .finally(function () {
+                    playPromise = null;
+                });
+
+            return playPromise;
+        }
+
+        function safeStartLoad() {
+            if (!hls || switchingSource) return;
+            try {
+                hls.startLoad();
+            } catch (e) {
+                console.warn('startLoad failed:', e);
+            }
+        }
+
         function autoplay() {
             if (userPaused) {
                 showPlayOverlay();
@@ -445,9 +485,7 @@
                 return;
             }
 
-            player.play().catch(function () {
-                showPlayOverlay();
-            });
+            playPlayer();
         }
 
         function isSegmentTooLarge(data) {
@@ -506,6 +544,8 @@
             sources.splice(0, sources.length, ...nextSources);
             subtitles.splice(0, subtitles.length, ...nextSubtitles);
             originalVttCache = {};
+            blockedSources.clear();
+            blockedLevels.clear();
             renderSourceButtons();
 
             const statusEl = document.getElementById('sources-status');
@@ -550,28 +590,39 @@
                 .catch(function () { sourceRefreshing = false; });
         }
 
-        function dropToPlayableLevel(reason) {
+        function dropToPlayableLevel(reason, blockCurrentLevel = false) {
             if (! hls || ! hls.levels || hls.levels.length < 2) {
                 switchToNextSource(reason);
                 return;
             }
 
-            let lowestIndex = 0;
-            let lowestScore = Number.POSITIVE_INFINITY;
-            hls.levels.forEach(function (level, index) {
-                const score = Number(level.height || 0) || Number(level.bitrate || 0) || index;
-                if (score < lowestScore) {
-                    lowestScore = score;
-                    lowestIndex = index;
-                }
-            });
+            const currentIndex = hls.currentLevel >= 0 ? hls.currentLevel : hls.autoLevel;
+            if (blockCurrentLevel && currentIndex >= 0) {
+                blockedLevels.add(currentIndex);
+            }
 
-            if (hls.currentLevel === lowestIndex && hls.autoLevelEnabled === false) {
+            const candidates = hls.levels
+                .map(function (level, index) {
+                    return {
+                        index,
+                        score: Number(level.height || 0) || Number(level.bitrate || 0) || index
+                    };
+                })
+                .filter(function (candidate) { return ! blockedLevels.has(candidate.index); })
+                .sort(function (a, b) { return a.score - b.score; });
+
+            if (candidates.length === 0) {
                 switchToNextSource(reason);
                 return;
             }
 
-            console.warn('Dropping to lowest quality:', reason, lowestIndex);
+            const lowestIndex = candidates[0].index;
+            if (lowestIndex === currentIndex && hls.autoLevelEnabled === false) {
+                switchToNextSource(reason);
+                return;
+            }
+
+            console.warn('Dropping to lowest playable quality:', reason, lowestIndex);
             setQuality(lowestIndex);
             segmentRetryCount = 0;
             mediaRecoveryCount = 0;
@@ -581,7 +632,7 @@
             if (! player.paused) {
                 userPaused = false;
                 playOverlay.classList.add('hidden');
-                hls.startLoad();
+                safeStartLoad();
             }
         }
 
@@ -604,10 +655,10 @@
             }
         }
 
-        function retrySegment(reason) {
+        function retrySegment(reason, blockOnGiveUp = false) {
             segmentRetryCount++;
             if (segmentRetryCount > 3) {
-                dropToPlayableLevel(reason);
+                dropToPlayableLevel(reason, blockOnGiveUp);
 
                 return;
             }
@@ -615,7 +666,7 @@
             clearTimeout(recoveryTimer);
             recoveryTimer = setTimeout(function () {
                 if (hls && ! userPaused) {
-                    hls.startLoad();
+                    safeStartLoad();
                 }
             }, 300 * segmentRetryCount);
         }
@@ -623,9 +674,18 @@
         function switchToNextSource(reason) {
             if (switchingSource) return;
             switchingSource = true;
+
+            const failedSource = sources[currentSourceIndex];
+            if (failedSource) {
+                blockedSources.add(failedSource.id);
+            }
             reportSourceFailure();
             console.warn('Source failed, switching:', reason);
-            const nextIndex = currentSourceIndex + 1;
+
+            let nextIndex = currentSourceIndex + 1;
+            while (nextIndex < sources.length && blockedSources.has(sources[nextIndex].id)) {
+                nextIndex++;
+            }
 
             if (nextIndex >= sources.length) {
                 switchingSource = false;
@@ -643,11 +703,8 @@
         function playVideo() {
             userPaused = false;
             playOverlay.classList.add('hidden');
-            if (hls) { hls.startLoad(); }
-            player.play().catch(function (e) {
-                console.warn('playVideo failed:', e);
-                showPlayOverlay();
-            });
+            if (hls) { safeStartLoad(); }
+            playPlayer();
         }
 
         function loadSource(index) {
@@ -661,6 +718,8 @@
             recoveryTimer = null;
             segmentRetryCount = 0;
             mediaRecoveryCount = 0;
+            blockedLevels.clear();
+            cancelPendingPlay();
             if (hls) { hls.destroy(); hls = null; }
             hlsUsingProxy = false;
             mp4UsingProxy = false;
@@ -767,12 +826,12 @@
                         }
 
                         if (details === 'fragLoadError' && isSegmentTooLarge(data)) {
-                            dropToPlayableLevel(details);
+                            dropToPlayableLevel(details, true);
                             return;
                         }
 
                         if (! fatal && details === 'fragLoadError') {
-                            retrySegment(details);
+                            retrySegment(details, true);
                             return;
                         }
 
@@ -861,6 +920,9 @@
         }
 
         function changeSource(index) {
+            if (sources[index]) {
+                blockedSources.delete(sources[index].id);
+            }
             if (! userPaused) {
                 playOverlay.classList.add('hidden');
             }

@@ -135,7 +135,7 @@ class AnimeController extends Controller
         $this->refreshExpiredSourcesIfNeeded($anime, $episode);
 
         $episode->load(['sources' => function ($q) {
-            $q->usable()->orderByDesc('quality');
+            $q->usable()->orderBy('failure_count')->orderByDesc('quality');
         }, 'subtitles']);
 
         $sourcesPending = ! $episode->sources()->usable()->exists();
@@ -414,7 +414,7 @@ class AnimeController extends Controller
     private function buildSourcesPayload(Anime $anime, Episode $episode): array
     {
         $episode->load(['sources' => function ($query) {
-            $query->usable()->orderByDesc('quality');
+            $query->usable()->orderBy('failure_count')->orderByDesc('quality');
         }, 'subtitles']);
 
         $sourceWithHeaders = $episode->sources->first(fn ($source) => ! empty($source->headers));
@@ -1134,6 +1134,7 @@ class AnimeController extends Controller
 
                             return response('Source expired', 410, [
                                 'X-AniMex-Source-Error' => 'source-expired',
+                                'X-AniMex-Source-Id' => (string) $source->id,
                             ]);
                         }
                         $lastError = 'Segment fetch failed with status '.$status;
@@ -1152,8 +1153,10 @@ class AnimeController extends Controller
                     }
 
                     if (strlen($body) > self::MAX_PROXY_BODY_BYTES) {
-                        return response('Segment too large', 413, [
+                        return response('Segment too large for source '.$source->id, 413, [
                             'X-AniMex-Proxy-Error' => 'segment-too-large',
+                            'X-AniMex-Source-Id' => (string) $source->id,
+                            'X-AniMex-Source-Quality' => (string) ($source->quality ?? ''),
                         ]);
                     }
 
