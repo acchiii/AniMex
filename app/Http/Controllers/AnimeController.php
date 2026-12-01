@@ -327,7 +327,7 @@ class AnimeController extends Controller
                     'quality' => $source->quality,
                 ],
                 [
-                    'status' => 'completed',
+                    'status' => 'ready',
                     'file_size' => $fileSize,
                     'download_url' => $url,
                     'expires_at' => now()->addDays(7),
