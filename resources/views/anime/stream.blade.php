@@ -172,7 +172,7 @@
                 Continue download
             </button>
             <a id="download-ad-link" href="#" target="_blank" rel="sponsored noopener"
-                class="hidden text-sm text-purple-600 dark:text-purple-400 underline">Open ad manually</a>
+                class="hidden text-sm text-purple-600 dark:text-purple-400 underline hidden">Open ad manually</a>
         </div>
 
         @if($visibleSubtitles->count() > 0)
