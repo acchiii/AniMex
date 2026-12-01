@@ -65,6 +65,13 @@ AniMex deployment steps (Vercel + Neon + separate Anivexa server)
   RECAPTCHA_ENABLED=true
   RECAPTCHA_SITE_KEY=<site-key>
   RECAPTCHA_SECRET_KEY=<secret-key>
+  VERCEL_BLOB_TOKEN=<read-write token from Vercel Blob store>
+  VERCEL_BLOB_BASE_URL=https://blob.vercel-storage.com
+
+- Create or connect a Vercel Blob store in Vercel Dashboard > Storage > Blob.
+  Add the store read-write token as VERCEL_BLOB_TOKEN in Environment Variables.
+  The download code does not read BLOB_READ_WRITE_TOKEN or OIDC variables.
+  Do not put the token in vercel.json. Redeploy after changing it.
 
 - After the first deployment, replace APP_URL with the real production
   domain and redeploy so generated URLs are correct.
@@ -94,6 +101,8 @@ AniMex deployment steps (Vercel + Neon + separate Anivexa server)
   requests to localhost:8000/api.
 - Open the same episode on two devices. Only one source fetch should appear
   in logs because of the database-backed cache lock.
+- Click Download episode and confirm it returns a download link instead of
+  "Vercel Blob token is not configured".
 
 7) Concurrency notes
 - Local `php artisan serve` is single-threaded; use Apache/XAMPP pointed at
