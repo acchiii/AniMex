@@ -1021,21 +1021,53 @@
             });
         }
 
-        function adjustVttBlob(vtt, offset) {
-            if (offset === 0) {
-                var blob = new Blob([vtt], { type: 'text/vtt' });
-                return URL.createObjectURL(blob);
-            }
-            var adjusted = vtt.replace(/(\d{2}):(\d{2}):(\d{2})\.(\d{3})/g, function (match, h, m, s, ms) {
-                var totalMs = (parseInt(h) * 3600 + parseInt(m) * 60 + parseFloat(s)) * 1000 + parseInt(ms);
-                totalMs += offset * 1000;
-                if (totalMs < 0) totalMs = 0;
-                var nh = String(Math.floor(totalMs / 3600000)).padStart(2, '0');
-                var nm = String(Math.floor((totalMs % 3600000) / 60000)).padStart(2, '0');
-                var ns = String(Math.floor((totalMs % 60000) / 1000)).padStart(2, '0');
-                var nms = String(Math.floor(totalMs % 1000)).padStart(3, '0');
-                return nh + ':' + nm + ':' + ns + '.' + nms;
+        function limitVttCueLines(vttText, maxLines) {
+            maxLines = maxLines || 3;
+            if (maxLines < 1) return vttText;
+            var blocks = vttText.replace(/\r\n?/g, '\n').split(/\n\n+/);
+            var output = [];
+
+            blocks.forEach(function (block, index) {
+                var trimmed = block.replace(/^\n+|\n+$/g, '');
+                if (!trimmed) return;
+                if (index === 0 && /^WEBVTT(\s|$)/.test(trimmed)) { output.push(trimmed); return; }
+                if (/^(NOTE|STYLE|REGION)(\s|$)/.test(trimmed)) { output.push(trimmed); return; }
+
+                var lines = trimmed.split('\n');
+                var timingIndex = -1;
+                for (var i = 0; i < lines.length; i++) {
+                    if (lines[i].indexOf('-->') !== -1) { timingIndex = i; break; }
+                }
+                if (timingIndex === -1) { output.push(trimmed); return; }
+
+                var prefix = lines.slice(0, timingIndex + 1);
+                var cueLines = lines.slice(timingIndex + 1).filter(function (line) { return line.trim() !== ''; });
+                if (cueLines.length > maxLines) {
+                    var lastTwo = cueLines.slice(-2);
+                    var firstMerged = cueLines.slice(0, -2).join(' ').replace(/\s+/g, ' ').trim();
+                    cueLines = [firstMerged].concat(lastTwo).filter(function (line) { return line.trim() !== ''; });
+                }
+                output.push(prefix.concat(cueLines).join('\n'));
             });
+
+            return output.join('\n\n') + '\n';
+        }
+
+        function adjustVttBlob(vtt, offset) {
+            var adjusted = vtt;
+            if (offset !== 0) {
+                adjusted = adjusted.replace(/(\d{2}):(\d{2}):(\d{2})\.(\d{3})/g, function (match, h, m, s, ms) {
+                    var totalMs = (parseInt(h) * 3600 + parseInt(m) * 60 + parseFloat(s)) * 1000 + parseInt(ms);
+                    totalMs += offset * 1000;
+                    if (totalMs < 0) totalMs = 0;
+                    var nh = String(Math.floor(totalMs / 3600000)).padStart(2, '0');
+                    var nm = String(Math.floor((totalMs % 3600000) / 60000)).padStart(2, '0');
+                    var ns = String(Math.floor((totalMs % 60000) / 1000)).padStart(2, '0');
+                    var nms = String(Math.floor(totalMs % 1000)).padStart(3, '0');
+                    return nh + ':' + nm + ':' + ns + '.' + nms;
+                });
+            }
+            adjusted = limitVttCueLines(adjusted, 3);
             var blob = new Blob([adjusted], { type: 'text/vtt' });
             return URL.createObjectURL(blob);
         }

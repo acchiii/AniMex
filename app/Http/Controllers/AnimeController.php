@@ -1380,6 +1380,7 @@ class AnimeController extends Controller
             }
 
             $content = $this->limitVtt($content);
+            $content = $this->limitVttCueLines($content);
 
             return response($content, 200, [
                 'Content-Type' => 'text/vtt; charset=utf-8',
@@ -1468,6 +1469,64 @@ class AnimeController extends Controller
         return rtrim(substr($content, 0, $cut))."\n\n";
     }
 
+    private function limitVttCueLines(string $content, int $maxLines = 3): string
+    {
+        if ($maxLines < 1) {
+            return $content;
+        }
+
+        $normalized = preg_replace('/\R/u', "\n", $content) ?? $content;
+        $blocks = preg_split("/\n\n+/", $normalized) ?: [];
+        $output = [];
+
+        foreach ($blocks as $index => $block) {
+            $block = trim($block, "\n");
+            if ($block === '') {
+                continue;
+            }
+
+            if ($index === 0 && preg_match('/^WEBVTT(?:\s|$)/u', $block)) {
+                $output[] = $block;
+                continue;
+            }
+
+            if (preg_match('/^(NOTE|STYLE|REGION)(?:\s|$)/u', $block)) {
+                $output[] = $block;
+                continue;
+            }
+
+            $lines = explode("\n", $block);
+            $timingIndex = null;
+            foreach ($lines as $lineIndex => $line) {
+                if (str_contains($line, '-->')) {
+                    $timingIndex = $lineIndex;
+                    break;
+                }
+            }
+
+            if ($timingIndex === null) {
+                $output[] = $block;
+                continue;
+            }
+
+            $prefix = array_slice($lines, 0, $timingIndex + 1);
+            $cueLines = array_values(array_filter(
+                array_slice($lines, $timingIndex + 1),
+                static fn (string $line): bool => trim($line) !== ''
+            ));
+
+            if (count($cueLines) > $maxLines) {
+                $lastTwo = array_slice($cueLines, -2);
+                $firstMerged = trim(preg_replace('/\s+/u', ' ', implode(' ', array_slice($cueLines, 0, -2))) ?? '');
+                $cueLines = array_values(array_filter([$firstMerged, ...$lastTwo], static fn (string $line): bool => trim($line) !== ''));
+            }
+
+            $output[] = implode("\n", array_merge($prefix, $cueLines));
+        }
+
+        return implode("\n\n", $output)."\n";
+    }
+
     public function serveSubtitle(string $filename)
     {
         $path = storage_path("app/public/subtitles/{$filename}");
@@ -1476,7 +1535,10 @@ class AnimeController extends Controller
             abort(404);
         }
 
-        $content = file_get_contents($path);
+        $content = file_get_contents($path) ?: '';
+        if (str_ends_with($filename, '.vtt')) {
+            $content = $this->limitVttCueLines($content);
+        }
         $mime = str_ends_with($filename, '.vtt') ? 'text/vtt' : 'text/plain; charset=utf-8';
 
         return response($content, 200, [
