@@ -26,8 +26,11 @@
                         </div>
 
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}" data-theme="dark"></div>
+                        @endif
                         <div id="admin-login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
-                        <div id="admin-login-error" class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>
+                        <div id="admin-login-error" data-recaptcha-error class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>
 
                         <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-lg text-sm font-medium transition shadow-sm shadow-purple-600/25">
                             Sign in as Admin
@@ -46,7 +49,7 @@ function openAdminAuthModal() {
     if (!modal) return;
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
-    if (window.ensureRecaptcha) window.ensureRecaptcha().catch(function () {});
+    if (window.initRecaptchaWidgets) { window.initRecaptchaWidgets().catch(function () {}); } else if (window.ensureRecaptcha) { window.ensureRecaptcha().catch(function () {}); }
 }
 
 function closeAdminAuthModal() {
@@ -61,6 +64,7 @@ function closeAdminAuthModal() {
     if (field) field.value = '';
     const statusEl = document.getElementById('admin-login-recaptcha-status');
     if (statusEl) statusEl.classList.add('hidden');
+    if (window.resetRecaptcha) window.resetRecaptcha(form);
 }
 
 function showAdminAuthError(errorEl, data, fallback) {
@@ -83,11 +87,11 @@ document.getElementById('admin-login-form').addEventListener('submit', function 
     const recaptchaField = form.querySelector('[data-recaptcha-field]');
     errorEl.classList.add('hidden');
 
-    window.getRecaptchaToken('admin_login').then(function (token) {
+    window.getRecaptchaToken('admin_login', form).then(function (token) {
         if (window.recaptchaEnabled && recaptchaField) {
             recaptchaField.value = token;
         }
-        if (statusEl) {
+        if (statusEl && window.recaptchaVersion !== 'v2') {
             statusEl.textContent = 'Verifying request...';
             statusEl.classList.remove('hidden');
         }
@@ -112,12 +116,14 @@ document.getElementById('admin-login-form').addEventListener('submit', function 
             }
             const data = await res.json().catch(() => ({}));
             showAdminAuthError(errorEl, data, 'Invalid credentials.');
+            if (window.recaptchaVersion === 'v2' && window.resetRecaptcha) window.resetRecaptcha(form);
         });
     }).catch(function (error) {
         errorEl.textContent = error && error.message ? error.message : 'reCAPTCHA verification failed. Please try again.';
         errorEl.classList.remove('hidden');
+        if (window.recaptchaVersion === 'v2' && window.resetRecaptcha) window.resetRecaptcha(form);
     }).finally(function () {
-        if (recaptchaField) recaptchaField.value = '';
+        if (recaptchaField && window.recaptchaVersion !== 'v2') recaptchaField.value = '';
         if (statusEl) statusEl.classList.add('hidden');
         window.clearPendingForm(form);
     });

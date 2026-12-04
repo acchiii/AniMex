@@ -49,7 +49,38 @@ class AniListCatalogService
             'perPage' => max(1, min(50, $perPage)),
         ], 300);
 
-        $media = $data['Page']['media'] ?? [];
+        return $this->normalizeMediaList($data['Page']['media'] ?? []);
+    }
+
+    public function popular(int $page = 1, int $perPage = 20): array
+    {
+        $graphql = <<<'GQL'
+            query ($page: Int, $perPage: Int) {
+                Page(page: $page, perPage: $perPage) {
+                    media(type: ANIME, sort: [TRENDING_DESC, POPULARITY_DESC], isAdult: false) {
+                        id
+                        idMal
+                        title { romaji english native }
+                        coverImage { extraLarge large }
+                        format
+                        episodes
+                        averageScore
+                        status
+                    }
+                }
+            }
+            GQL;
+
+        $data = $this->graphql($graphql, [
+            'page' => max(1, $page),
+            'perPage' => max(1, min(50, $perPage)),
+        ], 900);
+
+        return $this->normalizeMediaList($data['Page']['media'] ?? []);
+    }
+
+    private function normalizeMediaList(mixed $media): array
+    {
         $parsed = [];
 
         foreach (is_array($media) ? $media : [] as $item) {

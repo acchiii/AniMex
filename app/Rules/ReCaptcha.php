@@ -57,6 +57,11 @@ class ReCaptcha implements ValidationRule
             return;
         }
 
+        $version = strtolower((string) config('services.recaptcha.version', 'v2'));
+        if ($version !== 'v3') {
+            return;
+        }
+
         $score = $result['score'] ?? null;
         if ($this->minScore > 0 && (! is_numeric($score) || (float) $score < $this->minScore)) {
             Log::warning('reCAPTCHA score rejected', [

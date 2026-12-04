@@ -40,7 +40,10 @@
                 </label>
             </div>
 
-            <div id="login-recaptcha-error" class="hidden text-red-500 text-sm"></div>
+            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}" data-theme="dark"></div>
+            @endif
+            <div id="login-recaptcha-error" data-recaptcha-error class="hidden text-red-500 text-sm"></div>
             @error('g-recaptcha-response')
                 <p class="text-red-500 text-sm">{{ $message }}</p>
             @enderror

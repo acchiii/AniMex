@@ -4,6 +4,7 @@ return [
 
     'recaptcha' => [
         'enabled' => env('RECAPTCHA_ENABLED', false),
+        'version' => env('RECAPTCHA_VERSION', 'v2'),
         'site_key' => env('RECAPTCHA_SITE_KEY', ''),
         'secret_key' => env('RECAPTCHA_SECRET_KEY', ''),
     ],
@@ -39,6 +40,10 @@ return [
 
     'jimaku' => [
         'api_key' => env('JIMAKU_API_KEY', ''),
+    ],
+
+    'cron' => [
+        'secret' => env('CRON_SECRET', ''),
     ],
 
 ];

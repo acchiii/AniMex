@@ -42,4 +42,22 @@ class VercelBlobService
 
         return $blobUrl;
     }
+
+    public function delete(string $urlOrPath): bool
+    {
+        $token = (string) config('services.vercel_blob.token', '');
+        $target = trim($urlOrPath);
+        if ($token === '' || $target === '') {
+            return false;
+        }
+
+        $response = Http::withToken($token)
+            ->connectTimeout(10)
+            ->timeout(30)
+            ->post('https://blob.vercel-storage.com/delete', [
+                'urls' => [$target],
+            ]);
+
+        return $response->successful();
+    }
 }

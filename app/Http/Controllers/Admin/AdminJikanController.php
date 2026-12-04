@@ -65,26 +65,43 @@ GQL;
 
     public function search(Request $request)
     {
-        $query = $request->get('q', '');
-        $page = (int) $request->get('page', 1);
+        $query = trim((string) $request->get('q', ''));
+        $page = max(1, (int) $request->get('page', 1));
 
-        if (empty($query)) {
-            return view('admin.jikan.search');
-        }
-
-        $results = $this->jikan->searchAnime($query, $page, 20);
-        $jikanError = $this->jikan->lastError();
         $source = 'jikan';
         $error = null;
+        $popular = false;
+        $results = [];
 
-        if ($jikanError !== null && empty($results)) {
-            $results = $this->anilist->search($query, $page, 20);
+        if ($query === '') {
+            $popular = true;
+            $source = 'anilist';
+            $results = $this->anilist->popular($page, 20);
             $anilistError = $this->anilist->lastError();
 
-            if ($anilistError !== null) {
-                $error = 'Jikan: '.$jikanError.' | AniList: '.$anilistError;
-            } else {
-                $source = 'anilist';
+            if ($anilistError !== null && empty($results)) {
+                $jikanResults = $this->jikan->getTopAnime('bypopularity', $page, 20);
+                $jikanError = $this->jikan->lastError();
+                if ($jikanError !== null && empty($jikanResults)) {
+                    $error = 'AniList: '.$anilistError.' | Jikan: '.$jikanError;
+                } else {
+                    $source = 'jikan';
+                    $results = $jikanResults;
+                }
+            }
+        } else {
+            $results = $this->jikan->searchAnime($query, $page, 20);
+            $jikanError = $this->jikan->lastError();
+
+            if ($jikanError !== null && empty($results)) {
+                $results = $this->anilist->search($query, $page, 20);
+                $anilistError = $this->anilist->lastError();
+
+                if ($anilistError !== null) {
+                    $error = 'Jikan: '.$jikanError.' | AniList: '.$anilistError;
+                } else {
+                    $source = 'anilist';
+                }
             }
         }
 
@@ -108,7 +125,13 @@ GQL;
             ];
         }
 
-        return view('admin.jikan.search', compact('parsed', 'query', 'page', 'source', 'error'));
+        $existingByMalId = [];
+        $malIds = collect($parsed)->pluck('mal_id')->filter()->map(fn ($id) => (int) $id)->unique()->values();
+        if ($malIds->isNotEmpty()) {
+            $existingByMalId = Anime::whereIn('mal_id', $malIds)->get(['id', 'mal_id', 'title'])->keyBy('mal_id')->all();
+        }
+
+        return view('admin.jikan.search', compact('parsed', 'query', 'page', 'source', 'error', 'popular', 'existingByMalId'));
     }
 
     public function import(Request $request, int $malId)

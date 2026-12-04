@@ -1232,21 +1232,45 @@
                     credentials: 'same-origin',
                     body: JSON.stringify({ source_id: source.id, ad_token: adToken || '' })
                 })
-                    .then(function (response) {
-                        return response.json().then(function (data) {
-                            return { ok: response.ok, data: data };
-                        });
-                    })
-                    .then(function (result) {
-                        if (! result.ok) {
-                            throw new Error(result.data.error || 'Download failed');
+                    .then(async function (response) {
+                        const contentType = (response.headers.get('content-type') || '').toLowerCase();
+                        if (!response.ok) {
+                            if (contentType.includes('application/json')) {
+                                const data = await response.json().catch(() => ({}));
+                                throw new Error(data.error || 'Download failed');
+                            }
+                            throw new Error('Download failed');
                         }
+                        if (contentType.includes('application/json')) {
+                            const data = await response.json();
+                            if (data.url) {
+                                const link = document.createElement('a');
+                                link.href = data.url;
+                                link.download = data.filename || 'episode.ts';
+                                document.body.appendChild(link);
+                                link.click();
+                                link.remove();
+                                return;
+                            }
+                            throw new Error(data.error || 'Download failed');
+                        }
+                        const blob = await response.blob();
+                        const disposition = response.headers.get('content-disposition') || '';
+                        let filename = 'episode.ts';
+                        const match = disposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)/i);
+                        if (match && match[1]) {
+                            try { filename = decodeURIComponent(match[1].replace(/"/g, '').trim()); } catch (e) { filename = match[1].replace(/"/g, '').trim(); }
+                        }
+                        const url = window.URL.createObjectURL(blob);
                         const link = document.createElement('a');
-                        link.href = result.data.url;
-                        link.download = result.data.filename || 'episode.ts';
+                        link.href = url;
+                        link.download = filename;
                         document.body.appendChild(link);
                         link.click();
                         link.remove();
+                        window.URL.revokeObjectURL(url);
+                    })
+                    .then(function () {
                         statusEl.textContent = 'Download ready';
                     })
                     .catch(function (error) {

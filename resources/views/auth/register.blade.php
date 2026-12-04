@@ -47,7 +47,10 @@
                     class="w-full bg-gray-800 border border-gray-700 rounded-lg px-4 py-2 text-white focus:outline-none focus:ring-2 focus:ring-purple-500">
             </div>
 
-            <div id="register-recaptcha-error" class="hidden text-red-500 text-sm"></div>
+            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}" data-theme="dark"></div>
+            @endif
+            <div id="register-recaptcha-error" data-recaptcha-error class="hidden text-red-500 text-sm"></div>
             @error('g-recaptcha-response')
                 <p class="text-red-500 text-sm">{{ $message }}</p>
             @enderror

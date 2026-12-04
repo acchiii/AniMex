@@ -316,9 +316,6 @@ class AnimeController extends Controller
             $stream = app(HlsDownloadService::class)->build($source);
             $fileSize = is_resource($stream) ? (fstat($stream)['size'] ?? 0) : strlen((string) $stream);
             $filename = Str::slug($anime->title_english ?: $anime->title).'-episode-'.$episode->number.'.ts';
-            $blobPath = 'animex/'.$anime->id.'/'.$episode->id.'/'.Str::slug($anime->title_english ?: $anime->title).'-'.$episode->number.'.ts';
-
-            $url = app(VercelBlobService::class)->put($blobPath, $stream, 'video/mp2t');
 
             Download::updateOrCreate(
                 [
@@ -329,16 +326,34 @@ class AnimeController extends Controller
                 [
                     'status' => 'ready',
                     'file_size' => $fileSize,
-                    'download_url' => $url,
-                    'expires_at' => now()->addDays(7),
+                    'download_url' => null,
+                    'expires_at' => now(),
                 ]
             );
 
-            return response()->json([
-                'url' => $url,
-                'filename' => $filename,
-                'size' => $fileSize,
+            $response = response()->streamDownload(function () use (&$stream): void {
+                try {
+                    if (is_resource($stream)) {
+                        rewind($stream);
+                        fpassthru($stream);
+                    } else {
+                        echo (string) $stream;
+                    }
+                } finally {
+                    if (is_resource($stream)) {
+                        fclose($stream);
+                        $stream = null;
+                    }
+                }
+            }, $filename, [
+                'Content-Type' => 'video/mp2t',
+                'Content-Length' => (string) $fileSize,
+                'X-Accel-Buffering' => 'no',
+                'Cache-Control' => 'no-store',
             ]);
+
+            $stream = null; // callback owns it now
+            return $response;
         } catch (Throwable $e) {
             Log::warning('Episode download failed', [
                 'anime_id' => $anime->id,

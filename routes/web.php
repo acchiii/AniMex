@@ -64,6 +64,8 @@ Route::get('/anime', [AnimeController::class, 'index'])->name('anime.index');
 Route::get('/anime/{slug}', [AnimeController::class, 'show'])->name('anime.show');
 Route::get('/anime/{slug}/watch/{episodeNumber}', [AnimeController::class, 'stream'])->name('anime.stream');
 
+Route::get('/internal/cron/check-new-episodes', [InternalCronController::class, 'checkNewEpisodes'])->name('internal.cron.check-new-episodes');
+
 // Browse Routes
 Route::get('/popular', [AnimeController::class, 'popular'])->name('anime.popular');
 Route::get('/schedule', [AnimeController::class, 'schedule'])->name('anime.schedule');
@@ -83,6 +85,7 @@ use App\Http\Controllers\Admin\AdminAnimeController;
 use App\Http\Controllers\Admin\AdminDashboardController;
 use App\Http\Controllers\Admin\AdminJikanController;
 use App\Http\Controllers\Admin\AdminLoginController;
+use App\Http\Controllers\InternalCronController;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\DB;
 

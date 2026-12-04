@@ -14,8 +14,7 @@
             type="text"
             name="q"
             value="{{ $query ?? '' }}"
-            placeholder="Search anime..."
-            required
+            placeholder="Search anime or leave empty for popular..."
             class="flex-1 bg-white dark:bg-gray-800 border border-gray-200 dark:border-gray-700 rounded-lg px-4 py-2.5 text-sm text-gray-900 dark:text-gray-100 placeholder-gray-400 dark:placeholder-gray-500 focus:outline-none focus:ring-2 focus:ring-purple-600"
         >
         <button type="submit" class="bg-purple-600 hover:bg-purple-700 px-6 py-2.5 rounded-lg text-sm font-medium transition">Search</button>
@@ -24,19 +23,26 @@
 
 @if(! empty($error))
     <div class="mb-6 rounded-lg border border-red-200 bg-red-50 dark:border-red-900/50 dark:bg-red-950/40 p-4 text-sm text-red-800 dark:text-red-200">
-        <p class="font-semibold">Both anime catalogs failed.</p>
+        <p class="font-semibold">Anime catalog request failed.</p>
         <p class="mt-1 break-words">{{ $error }}</p>
     </div>
-@elseif(isset($query) && ($source ?? 'jikan') === 'anilist')
+@elseif(($query ?? '') !== '' && ($source ?? 'jikan') === 'anilist')
     <div class="mb-6 rounded-lg border border-amber-200 bg-amber-50 dark:border-amber-900/50 dark:bg-amber-950/40 p-4 text-sm text-amber-800 dark:text-amber-200">
         Jikan is unavailable, showing AniList results instead.
     </div>
 @endif
 
 @if(isset($parsed) && count($parsed) > 0)
+    <div class="flex items-center justify-between mb-3">
+        <h2 class="text-sm font-semibold text-gray-700 dark:text-gray-300">
+            {{ !empty($popular) && ($query ?? '') === '' ? 'Popular Anime' : 'Search Results' }}
+        </h2>
+        <p class="text-xs text-gray-500 dark:text-gray-400">Source: {{ strtoupper($source ?? 'jikan') }}</p>
+    </div>
     <div class="bg-white dark:bg-gray-900 border border-gray-200 dark:border-gray-800 rounded-xl overflow-hidden">
         <div class="divide-y divide-gray-200 dark:divide-gray-800">
             @foreach($parsed as $item)
+                @php($existing = ($existingByMalId[$item['mal_id']] ?? null))
                 <div class="flex items-center gap-4 px-5 py-4">
                     <img
                         src="{{ $item['image'] }}"
@@ -45,25 +51,32 @@
                     >
                     <div class="flex-1 min-w-0">
                         <p class="text-sm font-medium text-gray-900 dark:text-gray-100">{{ $item['title_english'] ?: $item['title'] }}</p>
-                        @if($item['title'] !== $item['title_english'])
+                        @if(($item['title_english'] ?? null) && $item['title'] !== $item['title_english'])
                             <p class="text-xs text-gray-600 dark:text-gray-400 truncate">{{ $item['title'] }}</p>
                         @endif
                         <p class="text-xs text-gray-600 dark:text-gray-400 mt-1">
                             {{ $item['type'] }} &middot; {{ $item['episodes'] }} eps &middot; Score: {{ $item['score'] }} &middot; {{ $item['status'] }}
                         </p>
-                    </div>
-                    <form action="{{ route('admin.import.anime', $item['mal_id']) }}" method="POST" onsubmit="return window.setPendingForm(this)">
-                        @csrf
-                        @if(($source ?? 'jikan') === 'anilist' && ! empty($item['anilist_id']))
-                            <input type="hidden" name="anilist_id" value="{{ $item['anilist_id'] }}">
+                        @if($existing)
+                            <p class="text-xs text-green-600 dark:text-green-400 mt-1">Already imported</p>
                         @endif
-                        <button type="submit" class="bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-lg text-sm font-medium transition">Import</button>
-                    </form>
+                    </div>
+                    @if($existing)
+                        <a href="{{ route('admin.anime.edit', $existing) }}" class="bg-gray-100 hover:bg-gray-200 dark:bg-gray-800 dark:hover:bg-gray-700 text-gray-800 dark:text-gray-200 px-4 py-2 rounded-lg text-sm font-medium transition">Edit</a>
+                    @else
+                        <form action="{{ route('admin.import.anime', $item['mal_id']) }}" method="POST" onsubmit="return window.setPendingForm(this)">
+                            @csrf
+                            @if(($source ?? 'jikan') === 'anilist' && ! empty($item['anilist_id']))
+                                <input type="hidden" name="anilist_id" value="{{ $item['anilist_id'] }}">
+                            @endif
+                            <button type="submit" class="bg-purple-600 hover:bg-purple-700 px-4 py-2 rounded-lg text-sm font-medium transition">Import</button>
+                        </form>
+                    @endif
                 </div>
             @endforeach
         </div>
     </div>
-@elseif(isset($query) && empty($error))
+@elseif(($query ?? '') !== '' && empty($error))
     <div class="text-center py-16 text-gray-600 dark:text-gray-400">
         <p class="text-lg">No results found for "{{ $query }}".</p>
     </div>

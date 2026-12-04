@@ -10,6 +10,12 @@
       "maxDuration": 300
     }
   },
+  "crons": [
+    {
+      "path": "/internal/cron/check-new-episodes?limit=30",
+      "schedule": "0 * * * *"
+    }
+  ],
   "routes": [
     { "src": "/", "dest": "/api/index.php" },
     { "src": "/index\\.php", "dest": "/api/index.php" },

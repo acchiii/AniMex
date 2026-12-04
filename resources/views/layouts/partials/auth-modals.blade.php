@@ -88,13 +88,16 @@ function clearAuthRecaptcha(formId, statusId) {
     if (field) field.value = '';
     const status = document.getElementById(statusId);
     if (status) status.classList.add('hidden');
+    if (window.resetRecaptcha) window.resetRecaptcha(form);
 }
 
 function openAuthModal(mode) {
     const modal = document.getElementById('auth-modal');
     modal.classList.remove('hidden');
     document.body.style.overflow = 'hidden';
-    if (window.ensureRecaptcha) {
+    if (window.initRecaptchaWidgets) {
+        window.initRecaptchaWidgets().catch(function () {});
+    } else if (window.ensureRecaptcha) {
         window.ensureRecaptcha().catch(function () {});
     }
     if (mode === 'register') {
@@ -149,11 +152,11 @@ function submitAuthForm(form, action, errorEl, fallback) {
     const statusId = form.id === 'login-form' ? 'login-recaptcha-status' : 'register-recaptcha-status';
     const statusEl = document.getElementById(statusId);
 
-    return window.getRecaptchaToken(action).then(function (token) {
+    return window.getRecaptchaToken(action, form).then(function (token) {
         if (window.recaptchaEnabled && recaptchaField) {
             recaptchaField.value = token;
         }
-        if (statusEl) {
+        if (statusEl && window.recaptchaVersion !== 'v2') {
             statusEl.textContent = 'Verifying request...';
             statusEl.classList.remove('hidden');
         }
@@ -178,12 +181,14 @@ function submitAuthForm(form, action, errorEl, fallback) {
             }
             const data = await res.json().catch(() => ({}));
             showAuthError(errorEl, data, fallback);
+            if (window.recaptchaVersion === 'v2' && window.resetRecaptcha) window.resetRecaptcha(form);
         });
     }).catch(function (error) {
         errorEl.textContent = error && error.message ? error.message : fallback;
         errorEl.classList.remove('hidden');
+        if (window.recaptchaVersion === 'v2' && window.resetRecaptcha) window.resetRecaptcha(form);
     }).finally(function () {
-        if (recaptchaField) recaptchaField.value = '';
+        if (recaptchaField && window.recaptchaVersion !== 'v2') recaptchaField.value = '';
         if (statusEl) statusEl.classList.add('hidden');
         window.clearPendingForm(form);
     });
