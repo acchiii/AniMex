@@ -3,7 +3,7 @@
         <div class="flex flex-col md:flex-row items-center justify-between gap-4">
             <p class="text-sm text-gray-500 dark:text-gray-500">&copy; {{ date('Y') }} AniMex. All rights reserved.</p>
             <div class="flex items-center gap-6">
-                {{-- <a href="{{ route('home') }}" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Terms</a>
+                <a href="{{ route('home') }}" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Terms</a>
                 <a href="{{ route('home') }}" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Privacy</a> --}}
                 <a href="mailto:belarminoarchie31@gmail.com" class="text-sm text-gray-500 dark:text-gray-500 hover:text-purple-600 dark:hover:text-purple-400 transition">Contact</a>
             </div>
