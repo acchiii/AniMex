@@ -26,7 +26,7 @@
                         </div>
 
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
-                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key') && strtolower((string) config('services.recaptcha.version', 'v2')) === 'v2')
                             <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
                         @endif
                         <div id="admin-login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>

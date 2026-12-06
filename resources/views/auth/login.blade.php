@@ -43,7 +43,7 @@
                 </label>
             </div>
 
-            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key') && strtolower((string) config('services.recaptcha.version', 'v2')) === 'v2')
                 <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
             @endif
             <div id="login-recaptcha-error" data-recaptcha-error class="hidden text-red-500 text-sm"></div>

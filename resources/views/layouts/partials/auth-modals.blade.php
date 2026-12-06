@@ -31,7 +31,7 @@
                             </label>
                         </div>
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
-                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key') && strtolower((string) config('services.recaptcha.version', 'v2')) === 'v2')
                             <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
                         @endif
                         <div id="login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
@@ -63,7 +63,7 @@
                             <input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" class="w-full bg-gray-50 dark:bg-white/5 border border-gray-300 dark:border-gray-700 rounded-lg px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition">
                         </div>
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
-                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key') && strtolower((string) config('services.recaptcha.version', 'v2')) === 'v2')
                             <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
                         @endif
                         <div id="register-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>

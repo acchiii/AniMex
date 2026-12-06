@@ -50,7 +50,7 @@
                     class="w-full bg-gray-50 dark:bg-gray-800 border border-gray-300 dark:border-gray-700 rounded-lg px-4 py-2 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-purple-500">
             </div>
 
-            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+            @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key') && strtolower((string) config('services.recaptcha.version', 'v2')) === 'v2')
                 <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
             @endif
             <div id="register-recaptcha-error" data-recaptcha-error class="hidden text-red-500 text-sm"></div>
