@@ -22,7 +22,7 @@
                 <?php if(auth()->guard()->check()): ?>
                     <div class="relative">
                         <button type="button" class="flex items-center gap-2" onclick="document.getElementById('user-dropdown').classList.toggle('hidden')">
-                            <img src="<?php echo e(auth()->user()->getAvatarUrlAttribute()); ?>" alt="Avatar" class="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-800 object-cover">
+                            <img src="<?php echo e(auth()->user()->getAvatarUrlAttribute()); ?>" alt="<?php echo e(auth()->user()->name); ?> avatar" class="w-8 h-8 rounded-full border border-gray-200 dark:border-gray-800 object-cover">
                         </button>
 
                         <div id="user-dropdown" class="hidden absolute right-0 mt-3 w-56 bg-white/90 dark:bg-[#0a0a0f]/90 backdrop-blur-lg border border-gray-200 dark:border-gray-800/60 rounded-2xl shadow-lg overflow-hidden z-50">

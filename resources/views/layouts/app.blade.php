@@ -4,8 +4,32 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', config('app.name', 'AniMex'))</title>
-    <link rel="preconnect" href="https://fonts.bunny.net">
+    @php
+        $siteName = config('app.name', 'AniMex');
+        $metaTitle = trim($__env->yieldContent('title', $siteName));
+        $metaDescription = trim($__env->yieldContent('meta_description', 'Watch anime on AniMex. Browse, stream, and track your favorite series.'));
+        $metaRobots = trim($__env->yieldContent('meta_robots', 'index,follow'));
+        $canonical = trim($__env->yieldContent('canonical', url()->current()));
+        $ogImage = trim($__env->yieldContent('og_image', asset('og-image.svg')));
+        $ogType = trim($__env->yieldContent('og_type', 'website'));
+    @endphp
+    <title>{{ $metaTitle }}</title>
+    <meta name="description" content="{{ $metaDescription }}">
+    <meta name="robots" content="{{ $metaRobots }}">
+    <link rel="canonical" href="{{ $canonical }}">
+    <meta name="theme-color" content="#0a0a0f">
+    <meta property="og:site_name" content="{{ $siteName }}">
+    <meta property="og:type" content="{{ $ogType }}">
+    <meta property="og:title" content="{{ $metaTitle }}">
+    <meta property="og:description" content="{{ $metaDescription }}">
+    <meta property="og:url" content="{{ $canonical }}">
+    <meta property="og:image" content="{{ $ogImage }}">
+    <meta name="twitter:card" content="summary_large_image">
+    <meta name="twitter:title" content="{{ $metaTitle }}">
+    <meta name="twitter:description" content="{{ $metaDescription }}">
+    <meta name="twitter:image" content="{{ $ogImage }}">
+    <link rel="icon" href="{{ asset('favicon.ico') }}" sizes="any">
+    <link rel="preconnect" href="https://fonts.bunny.net" crossorigin>
     <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
     @vite(['resources/css/app.css', 'resources/js/app.js'])
     <script>
@@ -36,6 +60,7 @@
         @include('layouts.partials.footer')
         @include('layouts.partials.recaptcha')
         @include('layouts.partials.auth-modals')
+        @include('layouts.partials.cookie-banner')
     </div>
     @if(config('ads.monetag.tag_url'))
     <script async data-cfasync="false" src="{{ config('ads.monetag.tag_url') }}"></script>

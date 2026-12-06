@@ -1,3 +1,6 @@
+<?php $__env->startSection('title', 'AniMex - Watch Anime Online'); ?>
+<?php $__env->startSection('meta_description', 'Discover and watch anime on AniMex. Browse trending, popular, and newly updated series.'); ?>
+
 <?php $__env->startSection('content'); ?>
 
 <?php if(! empty($homeErrors)): ?>
@@ -62,7 +65,7 @@
                 <a href="<?php echo e(url('/anime/' . $anime->slug)); ?>" class="group">
                     <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
                         <?php if($anime->cover_image): ?>
-                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" onerror="this.style.display='none'">
+                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
                         <?php else: ?>
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold"><?php echo e(substr($anime->title, 0, 1)); ?></div>
                         <?php endif; ?>
@@ -89,7 +92,7 @@
                 <a href="<?php echo e(url('/anime/' . $anime->slug)); ?>" class="group">
                     <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
                         <?php if($anime->cover_image): ?>
-                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" onerror="this.style.display='none'">
+                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
                         <?php else: ?>
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold"><?php echo e(substr($anime->title, 0, 1)); ?></div>
                         <?php endif; ?>
@@ -117,7 +120,7 @@
                     <a href="<?php echo e(url('/anime/' . $anime->slug)); ?>" class="group">
                         <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
                             <?php if($anime->cover_image): ?>
-                                <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" onerror="this.style.display='none'">
+                                <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
                             <?php else: ?>
                                 <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold"><?php echo e(substr($anime->title, 0, 1)); ?></div>
                             <?php endif; ?>
@@ -143,7 +146,7 @@
                 <a href="<?php echo e(url('/anime/' . $anime->slug)); ?>" class="group">
                     <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
                         <?php if($anime->cover_image): ?>
-                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" onerror="this.style.display='none'">
+                            <img src="<?php echo e(str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)); ?>" alt="<?php echo e($anime->title); ?>" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
                         <?php else: ?>
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold"><?php echo e(substr($anime->title, 0, 1)); ?></div>
                         <?php endif; ?>

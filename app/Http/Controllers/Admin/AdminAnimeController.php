@@ -22,13 +22,14 @@ class AdminAnimeController extends Controller
 
         $search = trim((string) $request->query('q', ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('title_english', 'like', "%{$search}%")
-                    ->orWhere('title_japanese', 'like', "%{$search}%")
-                    ->orWhere('slug', 'like', "%{$search}%")
-                    ->orWhereHas('studio', function ($studioQuery) use ($search) {
-                        $studioQuery->where('name', 'like', "%{$search}%");
+            $needle = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($needle) {
+                $q->whereRaw('LOWER(title) like ?', [$needle])
+                    ->orWhereRaw('LOWER(title_english) like ?', [$needle])
+                    ->orWhereRaw('LOWER(title_japanese) like ?', [$needle])
+                    ->orWhereRaw('LOWER(slug) like ?', [$needle])
+                    ->orWhereHas('studio', function ($studioQuery) use ($needle) {
+                        $studioQuery->whereRaw('LOWER(name) like ?', [$needle]);
                     });
             });
         }

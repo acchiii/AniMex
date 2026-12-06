@@ -29,7 +29,6 @@
                                 <input type="checkbox" name="remember" class="rounded border-gray-300 dark:border-gray-700 text-purple-600 focus:ring-purple-500">
                                 <span class="text-sm text-gray-600 dark:text-gray-400">Remember me</span>
                             </label>
-                            <a href="#" class="text-sm text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300">Forgot password?</a>
                         </div>
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
                         <div id="login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>

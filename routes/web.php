@@ -11,6 +11,58 @@ Route::get('/', [HomeController::class, 'index'])->name('home');
 Route::view('/terms', 'pages.terms')->name('terms');
 Route::view('/privacy', 'pages.privacy')->name('privacy');
 
+Route::get('/sitemap.xml', function () {
+    $base = rtrim(config('app.url'), '/');
+    $urls = collect([
+        ['loc' => $base.'/', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/anime', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/popular', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/schedule', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/recent', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/terms', 'lastmod' => now()->toAtomString()],
+        ['loc' => $base.'/privacy', 'lastmod' => now()->toAtomString()],
+    ]);
+
+    \App\Models\Anime::query()->select(['slug', 'updated_at'])->orderBy('id')->chunk(500, function ($items) use ($urls, $base) {
+        foreach ($items as $item) {
+            $urls->push([
+                'loc' => $base.'/anime/'.$item->slug,
+                'lastmod' => optional($item->updated_at)->toAtomString(),
+            ]);
+        }
+    });
+    \App\Models\Genre::query()->select(['slug', 'updated_at'])->orderBy('id')->chunk(200, function ($items) use ($urls, $base) {
+        foreach ($items as $item) {
+            $urls->push([
+                'loc' => $base.'/genre/'.$item->slug,
+                'lastmod' => optional($item->updated_at)->toAtomString(),
+            ]);
+        }
+    });
+    \App\Models\Studio::query()->select(['slug', 'updated_at'])->orderBy('id')->chunk(200, function ($items) use ($urls, $base) {
+        foreach ($items as $item) {
+            $urls->push([
+                'loc' => $base.'/studio/'.$item->slug,
+                'lastmod' => optional($item->updated_at)->toAtomString(),
+            ]);
+        }
+    });
+
+    $xml = '<?xml version="1.0" encoding="UTF-8"?>';
+    $xml .= '<urlset xmlns="http://www.sitemaps.org/schemas/sitemap/0.9">';
+    foreach ($urls as $url) {
+        $xml .= '<url>';
+        $xml .= '<loc>'.e($url['loc']).'</loc>';
+        if (! empty($url['lastmod'])) {
+            $xml .= '<lastmod>'.$url['lastmod'].'</lastmod>';
+        }
+        $xml .= '</url>';
+    }
+    $xml .= '</urlset>';
+
+    return response($xml, 200)->header('Content-Type', 'application/xml');
+});
+
 Route::get('/health/db', function () {
     $redact = fn (string $message): string => preg_replace(
         '/(password|passwd|pwd|secret|token)=[^&\s]+/i',
@@ -77,10 +129,10 @@ Route::get('/recent', [AnimeController::class, 'recentlyAdded'])->name('anime.re
 
 // Auth Routes
 Route::get('/login', [LoginController::class, 'create'])->name('login');
-Route::post('/login', [LoginController::class, 'store']);
+Route::post('/login', [LoginController::class, 'store'])->middleware('throttle:10,1');
 Route::post('/logout', [LoginController::class, 'destroy'])->name('logout');
 Route::get('/register', [RegisterController::class, 'create'])->name('register');
-Route::post('/register', [RegisterController::class, 'store']);
+Route::post('/register', [RegisterController::class, 'store'])->middleware('throttle:5,1');
 
 use App\Http\Controllers\Admin\AdminAniAPIController;
 use App\Http\Controllers\Admin\AdminAnimeController;

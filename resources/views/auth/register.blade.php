@@ -1,5 +1,8 @@
 @extends('layouts.app')
 
+@section('title', 'Sign up - AniMex')
+@section('meta_robots', 'noindex,nofollow')
+
 @section('content')
 <div class="max-w-md mx-auto px-4 py-12">
     <div class="bg-white dark:bg-gray-900 rounded-lg p-8 border border-gray-200 dark:border-gray-800 shadow-sm">

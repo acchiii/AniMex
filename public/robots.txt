@@ -1,0 +1,10 @@
+User-agent: *
+Allow: /
+Disallow: /admin
+Disallow: /profile
+Disallow: /internal
+Disallow: /health
+Disallow: /login
+Disallow: /register
+
+Sitemap: https://anime.acchiii.vercel.app/sitemap.xml

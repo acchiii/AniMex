@@ -1,5 +1,10 @@
 @extends('layouts.app')
 
+@section('title', ($anime->title_english ?: $anime->title) . ' Episode ' . $episode->number . ' - AniMex')
+@section('meta_description', 'Watch ' . ($anime->title_english ?: $anime->title) . ' episode ' . $episode->number . ' on AniMex.')
+@section('og_type', 'video.episode')
+@section('og_image', $anime->cover_image ? (str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)) : asset('og-image.svg'))
+
 @section('content')
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-8">
         @if(session('warning'))
@@ -111,7 +116,7 @@
                class="group flex items-center gap-3 p-2.5 bg-gray-100 dark:bg-gray-800/80 rounded-lg hover:bg-gray-200 dark:hover:bg-gray-800 transition-all border border-gray-200 dark:border-gray-700/50">
                 <div class="flex-shrink-0 w-20 h-12 rounded overflow-hidden bg-gray-300 dark:bg-gray-700">
                     <img src="{{ $bannerAd->image_url }}" alt="{{ $bannerAd->title }}"
-                         class="w-full h-full object-cover group-hover:scale-105 transition-transform" loading="lazy">
+                         class="w-full h-full object-cover group-hover:scale-105 transition-transform" loading="lazy" decoding="async">
                 </div>
                 <div class="flex-1 min-w-0">
                     <p class="text-xs font-semibold text-gray-900 dark:text-white truncate">{{ $bannerAd->title }}</p>

@@ -1,6 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Terms of Service')
+@section('title', 'Terms of Service - AniMex')
+@section('meta_description', 'Read the AniMex terms of service.')
 
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">

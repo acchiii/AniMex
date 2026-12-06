@@ -1,5 +1,10 @@
 @extends('layouts.app')
 
+@section('title', ($anime->title_english ?: $anime->title) . ' - AniMex')
+@section('meta_description', \Illuminate\Support\Str::limit(strip_tags((string) $anime->synopsis), 160, '...') ?: 'Watch ' . ($anime->title_english ?: $anime->title) . ' on AniMex.')
+@section('og_type', 'video.tv_show')
+@section('og_image', $anime->cover_image ? (str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)) : asset('og-image.svg'))
+
 @section('content')
 @php
     $coverUrl = $anime->cover_image 
@@ -13,7 +18,7 @@
 <div class="relative">
     <!-- Banner Background -->
     <div class="absolute inset-0 h-[50vh] overflow-hidden">
-        <img src="{{ $bannerUrl }}" alt="{{ $anime->title }}" onerror="this.style.display='none'" class="w-full h-full object-cover opacity-30">
+        <img src="{{ $bannerUrl }}" alt="{{ $anime->title }}" onerror="this.style.display='none'" class="w-full h-full object-cover opacity-30" decoding="async">
         <div class="absolute inset-0 bg-gradient-to-t from-gray-50 dark:from-gray-950 via-gray-50/80 dark:via-gray-950/80 to-transparent"></div>
     </div>
 
@@ -21,7 +26,7 @@
         <div class="flex flex-col md:flex-row gap-8">
             <!-- Cover Image -->
             <div class="flex-shrink-0 w-full md:w-64">
-                <img src="{{ $coverUrl }}" alt="{{ $anime->title }}" onerror="this.style.display='none'" class="w-full rounded-lg shadow-xl">
+                <img src="{{ $coverUrl }}" alt="{{ $anime->title }}" onerror="this.style.display='none'" class="w-full rounded-lg shadow-xl" decoding="async">
             </div>
 
             <!-- Anime Info -->
@@ -118,7 +123,7 @@
                         <a href="{{ route('anime.show', $item->slug) }}" class="group">
                             <div class="relative aspect-[3/4] rounded-lg overflow-hidden bg-gray-200 dark:bg-gray-800">
                                 @if($item->cover_image)
-                                    <img src="{{ str_starts_with($item->cover_image, 'http') ? $item->cover_image : asset('storage/' . $item->cover_image) }}" alt="{{ $item->title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" onerror="this.style.display='none'">
+                                    <img src="{{ str_starts_with($item->cover_image, 'http') ? $item->cover_image : asset('storage/' . $item->cover_image) }}" alt="{{ $item->title }}" class="w-full h-full object-cover group-hover:scale-105 transition duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
                                 @else
                                     <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600">
                                         <svg class="w-12 h-12" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M4 16l4.586-4.586a2 2 0 012.828 0L16 16m-2-2l1.586-1.586a2 2 0 012.828 0L20 14m-6-6h.01M6 20h12a2 2 0 002-2V6a2 2 0 00-2-2H6a2 2 0 00-2 2v12a2 2 0 002 2z"></path></svg>

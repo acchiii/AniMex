@@ -73,11 +73,12 @@ class AnimeController extends Controller
 
         $search = trim((string) $request->query('search', ''));
         if ($search !== '') {
-            $query->where(function ($q) use ($search) {
-                $q->where('title', 'like', "%{$search}%")
-                    ->orWhere('title_english', 'like', "%{$search}%")
-                    ->orWhere('title_japanese', 'like', "%{$search}%")
-                    ->orWhere('synopsis', 'like', "%{$search}%");
+            $needle = '%'.mb_strtolower($search).'%';
+            $query->where(function ($q) use ($needle) {
+                $q->whereRaw('LOWER(title) like ?', [$needle])
+                    ->orWhereRaw('LOWER(title_english) like ?', [$needle])
+                    ->orWhereRaw('LOWER(title_japanese) like ?', [$needle])
+                    ->orWhereRaw('LOWER(synopsis) like ?', [$needle]);
             });
         }
 

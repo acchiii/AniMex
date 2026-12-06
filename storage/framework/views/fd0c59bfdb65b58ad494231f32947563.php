@@ -1,3 +1,6 @@
+<?php $__env->startSection('title', 'Log in - AniMex'); ?>
+<?php $__env->startSection('meta_robots', 'noindex,nofollow'); ?>
+
 <?php $__env->startSection('content'); ?>
 <div class="max-w-md mx-auto px-4 py-12">
     <div class="bg-white dark:bg-gray-900 rounded-lg p-8 border border-gray-200 dark:border-gray-800 shadow-sm">
