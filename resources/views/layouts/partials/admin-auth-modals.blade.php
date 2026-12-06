@@ -1,6 +1,6 @@
 {{-- Admin Auth Modal (overlay) --}}
 <div id="admin-auth-modal" class="fixed inset-0 z-[110] hidden">
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAdminAuthModal()"></div>
+    <div class="absolute inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-sm" onclick="closeAdminAuthModal()"></div>
 
     <div class="relative flex items-center justify-center min-h-screen px-4">
         <div class="bg-white dark:bg-gray-900 rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all">
@@ -27,7 +27,7 @@
 
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
                         @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
-                            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}" data-theme="dark"></div>
+                            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
                         @endif
                         <div id="admin-login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
                         <div id="admin-login-error" data-recaptcha-error class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>

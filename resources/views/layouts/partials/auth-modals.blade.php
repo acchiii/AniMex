@@ -1,6 +1,6 @@
 {{-- Auth Modals --}}
 <div id="auth-modal" class="fixed inset-0 z-[100] hidden">
-    <div class="absolute inset-0 bg-black/60 backdrop-blur-sm" onclick="closeAuthModal()"></div>
+    <div class="absolute inset-0 bg-black/40 dark:bg-black/60 backdrop-blur-sm" onclick="closeAuthModal()"></div>
     <div class="relative flex items-center justify-center min-h-screen px-4">
         <div class="bg-white dark:bg-[#0a0a0f] rounded-2xl shadow-2xl w-full max-w-md overflow-hidden transform transition-all">
 

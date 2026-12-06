@@ -59,7 +59,7 @@
             try {
                 const id = grecaptcha.render(el, {
                     sitekey: el.dataset.sitekey,
-                    theme: el.dataset.theme || 'dark',
+                    theme: el.dataset.theme || (document.documentElement.classList.contains('dark') ? 'dark' : 'light'),
                     callback: function (token) {
                         const form = el.closest('form');
                         if (!form) return;

@@ -13,7 +13,7 @@
   "crons": [
     {
       "path": "/internal/cron/check-new-episodes?limit=30",
-      "schedule": "0 * * * *"
+      "schedule": "0 0 * * *"
     }
   ],
   "routes": [
