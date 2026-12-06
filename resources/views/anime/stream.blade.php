@@ -86,6 +86,54 @@
                 </svg>
             </div>
             <div id="subtitle-hud"></div>
+            <button id="player-controls-toggle" type="button" onclick="togglePlayerPanel()"
+                class="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded bg-black/65 text-white text-xs hover:bg-black/80 transition">
+                CC / Quality
+            </button>
+            <div id="player-controls-panel" class="hidden absolute top-12 right-3 z-20 w-72 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-4rem)] overflow-auto rounded-lg bg-black/80 text-white p-3 text-xs backdrop-blur">
+                <div class="mb-3 hidden" id="quality-section">
+                    <div class="text-[11px] uppercase tracking-wide text-gray-300 mb-2">Quality</div>
+                    <div id="quality-selector" class="flex flex-wrap gap-1.5">
+                        <button onclick="setQuality(-1, true)" class="quality-btn px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-100" data-level="-1">Auto</button>
+                    </div>
+                </div>
+                <div>
+                    <div class="flex items-center justify-between mb-2">
+                        <div class="text-[11px] uppercase tracking-wide text-gray-300">Subtitles</div>
+                        <button id="sub-settings-btn" onclick="toggleSubSettings()" class="p-1 rounded hover:bg-white/10 text-gray-300" title="Subtitle settings">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                        </button>
+                    </div>
+                    <div class="flex flex-wrap gap-1.5 items-center" id="subtitle-buttons">
+                        <button onclick="selectSubtitle(null)" class="sub-btn sub-off px-2 py-1 rounded text-xs transition bg-white/10">Off</button>
+                        @foreach($visibleSubtitles as $subtitle)
+                            <button onclick="selectSubtitle('{{ $subtitle['language'] }}')" class="sub-btn sub-{{ $subtitle['language'] }} px-2 py-1 rounded text-xs transition bg-white/10">
+                                {{ $subtitle['label'] }}
+                            </button>
+                        @endforeach
+                    </div>
+                    <div id="sub-settings-panel" class="hidden mt-2 p-2 bg-white/10 rounded">
+                        <div class="flex flex-wrap gap-3">
+                            <div>
+                                <label class="text-[11px] text-gray-300 block mb-1">Font Size</label>
+                                <div class="flex gap-1">
+                                    <button onclick="setSubSize('sm')" class="sub-size-btn px-2 py-1 text-xs rounded bg-white/10 hover:bg-white/20 text-gray-100" data-size="sm">A</button>
+                                    <button onclick="setSubSize('md')" class="sub-size-btn px-2 py-1 text-sm rounded bg-white/10 ring-2 ring-purple-500 text-gray-100" data-size="md">A</button>
+                                    <button onclick="setSubSize('lg')" class="sub-size-btn px-2 py-1 text-base rounded bg-white/10 hover:bg-white/20 text-gray-100" data-size="lg">A</button>
+                                </div>
+                            </div>
+                            <div>
+                                <label class="text-[11px] text-gray-300 block mb-1">Background</label>
+                                <div class="flex gap-1">
+                                    <button onclick="setSubBg('off')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-white/10 hover:bg-white/20 text-gray-100" data-bg="off">Off</button>
+                                    <button onclick="setSubBg('semi')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-white/10 ring-2 ring-purple-500 text-gray-100" data-bg="semi">Semi</button>
+                                    <button onclick="setSubBg('solid')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-white/10 hover:bg-white/20 text-gray-100" data-bg="solid">Solid</button>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
             <div id="sources-status" class="absolute inset-0 flex items-center justify-center text-gray-500 dark:text-gray-400 {{ $initialSource ? 'hidden' : '' }}">
                 <div class="text-center px-4">
                     @if($sourcesPending)
@@ -152,13 +200,6 @@
             <div id="source-buttons" class="flex flex-wrap gap-2"></div>
         </div>
 
-        <div class="mb-4 hidden" id="quality-section">
-            <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quality</h3>
-            <div id="quality-selector" class="flex flex-wrap gap-2">
-                <button onclick="setQuality(-1)" class="quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300 ring-2 ring-purple-500" data-level="-1">Auto</button>
-            </div>
-        </div>
-
         <div class="mb-4 flex flex-wrap items-center gap-3">
             <button id="download-btn" onclick="startDownload()"
                 class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium">
@@ -172,53 +213,6 @@
             <a id="download-ad-link" href="#" target="_blank" rel="sponsored noopener"
                 class="hidden text-sm text-purple-600 dark:text-purple-400 underline hidden">Open ad manually</a>
         </div>
-
-        @if($visibleSubtitles->count() > 0)
-            <div class="mb-4">
-                <div class="flex items-center gap-2 mb-2">
-                    <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300">Subtitles</h3>
-                    <button id="sub-settings-btn" onclick="toggleSubSettings()" class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Subtitle settings">
-                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
-                    </button>
-                </div>
-                <div class="flex flex-wrap gap-2 items-center" id="subtitle-buttons">
-                    <button onclick="selectSubtitle(null)"
-                        class="sub-btn sub-off px-3 py-1 rounded text-sm transition">Off</button>
-                    @foreach($visibleSubtitles as $subtitle)
-                        <div class="flex items-center gap-1">
-                            <button onclick="selectSubtitle('{{ $subtitle['language'] }}')"
-                                class="sub-btn sub-{{ $subtitle['language'] }} px-3 py-1 rounded text-sm transition">
-                                {{ $subtitle['label'] }}
-                            </button>
-                            <button onclick="downloadSubtitle('{{ $subtitle['language'] }}')"
-                                class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Download {{ $subtitle['label'] }} subtitles">
-                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
-                            </button>
-                        </div>
-                    @endforeach
-                </div>
-                <div id="sub-settings-panel" class="hidden mt-2 p-3 bg-gray-100 dark:bg-gray-800 rounded-lg">
-                    <div class="flex flex-wrap gap-4">
-                        <div>
-                            <label class="text-xs text-gray-600 dark:text-gray-400 block mb-1">Font Size</label>
-                            <div class="flex gap-1">
-                                <button onclick="setSubSize('sm')" class="sub-size-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-size="sm">A</button>
-                                <button onclick="setSubSize('md')" class="sub-size-btn px-2 py-1 text-sm rounded bg-gray-200 dark:bg-gray-700 ring-2 ring-purple-500 text-gray-700 dark:text-gray-300" data-size="md">A</button>
-                                <button onclick="setSubSize('lg')" class="sub-size-btn px-2 py-1 text-base rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-size="lg">A</button>
-                            </div>
-                        </div>
-                        <div>
-                            <label class="text-xs text-gray-600 dark:text-gray-400 block mb-1">Background</label>
-                            <div class="flex gap-1">
-                                <button onclick="setSubBg('off')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-bg="off">Off</button>
-                                <button onclick="setSubBg('semi')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 ring-2 ring-purple-500 text-gray-700 dark:text-gray-300" data-bg="semi">Semi</button>
-                                <button onclick="setSubBg('solid')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-bg="solid">Solid</button>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
-        @endif
 
         @if($episodes->count() > 1)
             <div class="mb-4 backdrop-opacity-15">
@@ -302,6 +296,19 @@
     .sub-btn.active {
         box-shadow: 0 0 0 2px rgb(168 85 247);
     }
+    #player-controls-panel .sub-btn,
+    #player-controls-panel .quality-btn,
+    #player-controls-panel .sub-size-btn,
+    #player-controls-panel .sub-bg-btn {
+        background: rgba(255,255,255,0.1);
+        color: rgb(243 244 246);
+    }
+    #player-controls-panel .sub-btn:hover,
+    #player-controls-panel .quality-btn:hover,
+    #player-controls-panel .sub-size-btn:hover,
+    #player-controls-panel .sub-bg-btn:hover {
+        background: rgba(255,255,255,0.2);
+    }
 </style>
 @endpush
 
@@ -342,6 +349,8 @@
         const subtitles = @json($subtitlesData);
         const sourcesPending = @json($sourcesPending);
         const sourcesEndpoint = @json(route('anime.sources', ['anime' => $anime->slug, 'episode' => $episode->id]));
+        const nextEpisodeUrl = @json($nextEpisode ? route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) : null);
+        const nextSourcesEndpoint = @json($nextEpisode ? route('anime.sources', ['anime' => $anime->slug, 'episode' => $nextEpisode->id]) : null);
         const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
         const monetagRewardEndpoint = @json(route('ads.monetag.reward-token'));
         const monetagDirectLinkUrl = @json((string) config('ads.monetag.direct_link.url'));
@@ -365,6 +374,9 @@
         let switchingSource = false;
         let sourceRefreshing = false;
         let playPromise = null;
+        let nextEpisodePrefetched = false;
+        let nextEpisodeNavigating = false;
+        let userSelectedQuality = false;
         const blockedLevels = new Set();
         const blockedSources = new Set();
 
@@ -426,6 +438,22 @@
                 .finally(function () {
                     clearTimeout(timeoutId);
                 });
+        }
+
+        function prefetchNextEpisode() {
+            if (nextEpisodePrefetched || !nextSourcesEndpoint) return;
+            nextEpisodePrefetched = true;
+            fetch(nextSourcesEndpoint, {
+                headers: { 'Accept': 'application/json' },
+                credentials: 'same-origin',
+                keepalive: true
+            }).catch(function () { nextEpisodePrefetched = false; });
+        }
+
+        function goToNextEpisode() {
+            if (nextEpisodeNavigating || !nextEpisodeUrl) return;
+            nextEpisodeNavigating = true;
+            window.location.href = nextEpisodeUrl;
         }
 
         const LANG_LABELS = { 'en': 'English', 'ja': '日本語' };
@@ -767,7 +795,13 @@
             userPaused = false;
             if (playOverlay) playOverlay.classList.add('hidden');
             if (hls) { safeStartLoad(); }
+            prefetchNextEpisode();
             playPlayer();
+        }
+
+        function togglePlayerPanel() {
+            var panel = document.getElementById('player-controls-panel');
+            if (panel) panel.classList.toggle('hidden');
         }
 
         function loadSource(index) {
@@ -788,6 +822,7 @@
             hlsUsingProxy = false;
             mp4UsingProxy = false;
             mp4TriedProxy = false;
+            userSelectedQuality = false;
             player.onerror = null;
 
             player.classList.add('hidden');
@@ -805,10 +840,13 @@
                     embedOpenLink.classList.remove('hidden');
                 }
                 document.getElementById('quality-section')?.classList.add('hidden');
+                document.getElementById('player-controls-toggle')?.classList.add('hidden');
+                document.getElementById('player-controls-panel')?.classList.add('hidden');
                 return;
             }
 
             if (embedOpenLink) embedOpenLink.classList.add('hidden');
+            document.getElementById('player-controls-toggle')?.classList.remove('hidden');
             player.classList.remove('hidden');
 
             const proxyUrl = @json(route('proxy.source', ['source' => 0])).replace('/0', '/' + src.id);
@@ -869,7 +907,9 @@
                 hls.attachMedia(player);
                 hls.on(Hls.Events.MANIFEST_PARSED, function () {
                     buildQualitySelector();
+                    applyDefaultQuality();
                     rebuildTracks();
+                    prefetchNextEpisode();
                     autoplay();
                 });
                 hls.on(Hls.Events.FRAG_LOADED, function () {
@@ -950,23 +990,61 @@
                     mp4UsingProxy = true;
                     player.src = proxyUrl;
                     player.load();
+                    prefetchNextEpisode();
                     autoplay();
                     return;
                 }
 
                 switchToNextSource('mp4');
             };
+            prefetchNextEpisode();
             autoplay();
         }
 
-        function setQuality(level) {
+        function setQuality(level, userInitiated) {
             if (!hls) return;
+            if (userInitiated) userSelectedQuality = true;
             hls.currentLevel = level;
             document.querySelectorAll('.quality-btn').forEach(function (btn) {
-                btn.classList.remove('ring-2', 'ring-purple-500');
-                if (parseInt(btn.dataset.level) === level) {
-                    btn.classList.add('ring-2', 'ring-purple-500');
+                btn.classList.toggle('ring-2', parseInt(btn.dataset.level, 10) === level);
+                btn.classList.toggle('ring-purple-500', parseInt(btn.dataset.level, 10) === level);
+            });
+        }
+
+        function pickDefaultQualityLevel() {
+            if (!hls || !Array.isArray(hls.levels) || hls.levels.length === 0) return -1;
+            let exact720 = -1;
+            let nearestBelow = -1;
+            let nearestBelowHeight = -1;
+            let nearestAbove = -1;
+            let nearestAboveHeight = Infinity;
+            hls.levels.forEach(function (level, index) {
+                const h = Number(level.height || 0);
+                if (h === 720 && exact720 === -1) exact720 = index;
+                if (h > 0 && h <= 720 && h > nearestBelowHeight) {
+                    nearestBelowHeight = h;
+                    nearestBelow = index;
                 }
+                if (h > 720 && h < nearestAboveHeight) {
+                    nearestAboveHeight = h;
+                    nearestAbove = index;
+                }
+            });
+            if (exact720 !== -1) return exact720;
+            if (nearestBelow !== -1) return nearestBelow;
+            if (nearestAbove !== -1) return nearestAbove;
+            return 0;
+        }
+
+        function applyDefaultQuality() {
+            if (!hls || userSelectedQuality) return;
+            const level = pickDefaultQualityLevel();
+            if (level < 0) return;
+            hls.currentLevel = level;
+            document.querySelectorAll('.quality-btn').forEach(function (btn) {
+                const active = parseInt(btn.dataset.level, 10) === level;
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-purple-500', active);
             });
         }
 
@@ -974,14 +1052,14 @@
             var container = document.getElementById('quality-selector');
             var section = document.getElementById('quality-section');
             if (!container || !section || !hls) return;
-            container.innerHTML = '<button onclick="setQuality(-1)" class="quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300 ring-2 ring-purple-500" data-level="-1">Auto</button>';
+            container.innerHTML = '<button onclick="setQuality(-1, true)" class="quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300" data-level="-1">Auto</button>';
             hls.levels.forEach(function (level, i) {
                 var label = level.height ? level.height + 'p' : (level.name ? level.name : 'Quality ' + i);
                 var btn = document.createElement('button');
                 btn.className = 'quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
                 btn.dataset.level = i;
                 btn.textContent = label;
-                btn.onclick = function () { setQuality(i); };
+                btn.onclick = function () { setQuality(i, true); };
                 container.appendChild(btn);
             });
             section.classList.remove('hidden');
@@ -1458,6 +1536,12 @@
                     saveProgress(Math.floor(player.currentTime), Math.floor(player.duration));
                 }
             });
+            player.addEventListener('play', function () { prefetchNextEpisode(); }, { once: true });
+            player.addEventListener('ended', function () {
+                const duration = Math.floor(player.duration || 0);
+                if (duration > 0) saveProgress(duration, duration);
+                goToNextEpisode();
+            });
             player.addEventListener('error', function () {
                 console.warn('Video error:', player.error ? player.error.message : 'unknown', 'code:', player.error ? player.error.code : 'none');
             });
@@ -1479,12 +1563,13 @@
                     'Content-Type': 'application/json',
                     'X-CSRF-TOKEN': '{{ csrf_token() }}'
                 },
+                keepalive: true,
                 body: JSON.stringify({
                     episode_id: {{ $episode->id }},
                     progress: progress,
                     duration: duration
                 })
-            });
+            }).catch(function () {});
         }
     </script>
 @endpush
