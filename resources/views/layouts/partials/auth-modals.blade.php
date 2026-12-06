@@ -31,6 +31,9 @@
                             </label>
                         </div>
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
+                        @endif
                         <div id="login-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
                         <div id="login-error" class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>
                         <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-lg text-sm font-medium transition shadow-sm shadow-purple-600/25">
@@ -60,6 +63,9 @@
                             <input type="password" name="password_confirmation" required minlength="8" autocomplete="new-password" class="w-full bg-gray-50 dark:bg-white/5 border border-gray-300 dark:border-gray-700 rounded-lg px-3.5 py-2.5 text-sm text-gray-900 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-purple-500/50 focus:border-purple-500 transition">
                         </div>
                         <input type="hidden" name="g-recaptcha-response" data-recaptcha-field value="">
+                        @if(config('services.recaptcha.enabled') && config('services.recaptcha.site_key'))
+                            <div class="g-recaptcha" data-sitekey="{{ config('services.recaptcha.site_key') }}"></div>
+                        @endif
                         <div id="register-recaptcha-status" class="hidden text-xs text-purple-600 dark:text-purple-400"></div>
                         <div id="register-error" class="hidden text-sm text-red-500 bg-red-50 dark:bg-red-500/10 border border-red-200 dark:border-red-500/20 rounded-lg p-3"></div>
                         <button type="submit" class="w-full bg-purple-600 hover:bg-purple-700 text-white py-2.5 rounded-lg text-sm font-medium transition shadow-sm shadow-purple-600/25">

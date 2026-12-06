@@ -91,6 +91,7 @@
     };
 
     window.getRecaptchaToken = function (action, form) {
+        if (!window.recaptchaEnabled) return Promise.resolve('');
         return window.ensureRecaptcha().then(function () {
             if (isV2()) {
                 renderWidgets();
