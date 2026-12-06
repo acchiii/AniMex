@@ -30,7 +30,7 @@
                                 <p class="text-sm font-semibold text-gray-900 dark:text-gray-100">{{ auth()->user()->name }}</p>
                                 <p class="text-xs text-gray-500 dark:text-gray-400">{{ auth()->user()->email }}</p>
                                 @if(!auth()->user()->hasVerifiedEmail())
-                                    <p class="mt-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">Email not verified</p>
+                                    <p class="hidden mt-1 text-[11px] text-amber-600 dark:text-amber-400 font-medium">Email not verified</p>
                                 @endif
                             </div>
 
@@ -40,7 +40,7 @@
                                 </a>
                             @endif
                             <a href="{{ route('profile.show') }}" class="block px-4 py-3 text-sm text-gray-700 dark:text-gray-200 hover:bg-gray-100 dark:hover:bg-white/5">
-                                <span class="mr-2"></span>Profile
+                                Profile
                             </a>
 
                             @if(!auth()->user()->hasVerifiedEmail())
