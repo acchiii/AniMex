@@ -86,14 +86,21 @@
                 </svg>
             </div>
             <div id="subtitle-hud"></div>
-            <button id="player-controls-toggle" type="button" onclick="togglePlayerPanel()"
-                class="absolute top-3 right-3 z-20 px-2.5 py-1.5 rounded bg-black/65 text-white text-xs hover:bg-black/80 transition">
-                CC / Quality
-            </button>
-            <div id="player-controls-panel" class="hidden absolute top-12 right-3 z-20 w-72 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-4rem)] overflow-auto rounded-lg bg-black/80 text-white p-3 text-xs backdrop-blur">
-                <div class="mb-3 hidden" id="quality-section">
+            <div class="absolute top-3 right-3 z-30 flex items-center gap-2">
+                <button id="player-controls-toggle" type="button" onclick="togglePlayerPanel()"
+                    class="px-2.5 py-1.5 rounded bg-black/65 text-white text-xs hover:bg-black/80 transition">
+                    CC / Quality
+                </button>
+                <button id="player-fullscreen-btn" type="button" onclick="togglePlayerFullscreen()"
+                    class="px-2.5 py-1.5 rounded bg-black/65 text-white text-xs hover:bg-black/80 transition" aria-label="Toggle fullscreen" title="Fullscreen">
+                    <svg id="player-fullscreen-icon-enter" class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M8 3H5a2 2 0 00-2 2v3m18 0V5a2 2 0 00-2-2h-3m0 18h3a2 2 0 002-2v-3M3 16v3a2 2 0 002 2h3"/></svg>
+                    <svg id="player-fullscreen-icon-exit" class="w-4 h-4 hidden" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 9V4m0 5H4m11 0h5m-5 0V4m0 11v5m0-5h5M9 15H4m5 0v5"/></svg>
+                </button>
+            </div>
+            <div id="player-controls-panel" class="hidden absolute top-12 right-3 z-30 w-72 max-w-[calc(100%-1.5rem)] max-h-[calc(100%-4rem)] overflow-auto rounded-lg bg-black/80 text-white p-3 text-xs backdrop-blur">
+                <div class="mb-3 hidden" id="quality-section" data-quality-section>
                     <div class="text-[11px] uppercase tracking-wide text-gray-300 mb-2">Quality</div>
-                    <div id="quality-selector" class="flex flex-wrap gap-1.5">
+                    <div id="quality-selector" data-quality-selector class="flex flex-wrap gap-1.5">
                         <button onclick="setQuality(-1, true)" class="quality-btn px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-100" data-level="-1">Auto</button>
                     </div>
                 </div>
@@ -104,15 +111,15 @@
                             <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
                         </button>
                     </div>
-                    <div class="flex flex-wrap gap-1.5 items-center" id="subtitle-buttons">
-                        <button onclick="selectSubtitle(null)" class="sub-btn sub-off px-2 py-1 rounded text-xs transition bg-white/10">Off</button>
+                    <div class="flex flex-wrap gap-1.5 items-center" id="subtitle-buttons" data-subtitle-buttons>
+                        <button onclick="selectSubtitle(null)" class="sub-btn sub-off px-2 py-1 rounded text-xs transition bg-white/10" data-sub-lang="">Off</button>
                         @foreach($visibleSubtitles as $subtitle)
-                            <button onclick="selectSubtitle('{{ $subtitle['language'] }}')" class="sub-btn sub-{{ $subtitle['language'] }} px-2 py-1 rounded text-xs transition bg-white/10">
+                            <button onclick="selectSubtitle('{{ $subtitle['language'] }}')" class="sub-btn sub-{{ $subtitle['language'] }} px-2 py-1 rounded text-xs transition bg-white/10" data-sub-lang="{{ $subtitle['language'] }}">
                                 {{ $subtitle['label'] }}
                             </button>
                         @endforeach
                     </div>
-                    <div id="sub-settings-panel" class="hidden mt-2 p-2 bg-white/10 rounded">
+                    <div id="sub-settings-panel" data-sub-settings-panel class="hidden mt-2 p-2 bg-white/10 rounded">
                         <div class="flex flex-wrap gap-3">
                             <div>
                                 <label class="text-[11px] text-gray-300 block mb-1">Font Size</label>
@@ -200,6 +207,57 @@
             <div id="source-buttons" class="flex flex-wrap gap-2"></div>
         </div>
 
+        <div class="mb-4 hidden" data-quality-section>
+            <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Quality</h3>
+            <div data-quality-selector class="flex flex-wrap gap-2">
+                <button onclick="setQuality(-1, true)" class="quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300" data-level="-1">Auto</button>
+            </div>
+        </div>
+
+        @if($visibleSubtitles->count() > 0)
+            <div class="mb-4">
+                <div class="flex items-center gap-2 mb-2">
+                    <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300">Subtitles</h3>
+                    <button onclick="toggleSubSettings()" class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Subtitle settings">
+                        <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M10.325 4.317c.426-1.756 2.924-1.756 3.35 0a1.724 1.724 0 002.573 1.066c1.543-.94 3.31.826 2.37 2.37a1.724 1.724 0 001.066 2.573c1.756.426 1.756 2.924 0 3.35a1.724 1.724 0 00-1.066 2.573c.94 1.543-.826 3.31-2.37 2.37a1.724 1.724 0 00-2.573 1.066c-.426 1.756-2.924 1.756-3.35 0a1.724 1.724 0 00-2.573-1.066c-1.543.94-3.31-.826-2.37-2.37a1.724 1.724 0 00-1.066-2.573c-1.756-.426-1.756-2.924 0-3.35a1.724 1.724 0 001.066-2.573c-.94-1.543.826-3.31 2.37-2.37.996.608 2.296.07 2.572-1.065z"/><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 12a3 3 0 11-6 0 3 3 0 016 0z"/></svg>
+                    </button>
+                </div>
+                <div class="flex flex-wrap gap-2 items-center" data-subtitle-buttons>
+                    <button onclick="selectSubtitle(null)" class="sub-btn sub-off px-3 py-1 rounded text-sm transition" data-sub-lang="">Off</button>
+                    @foreach($visibleSubtitles as $subtitle)
+                        <div class="flex items-center gap-1">
+                            <button onclick="selectSubtitle('{{ $subtitle['language'] }}')" class="sub-btn sub-{{ $subtitle['language'] }} px-3 py-1 rounded text-sm transition" data-sub-lang="{{ $subtitle['language'] }}">
+                                {{ $subtitle['label'] }}
+                            </button>
+                            <button onclick="downloadSubtitle('{{ $subtitle['language'] }}')" class="p-1 rounded hover:bg-gray-200 dark:hover:bg-gray-700 text-gray-500 dark:text-gray-400" title="Download {{ $subtitle['label'] }} subtitles">
+                                <svg class="w-3.5 h-3.5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 10v6m0 0l-3-3m3 3l3-3m2 8H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z"/></svg>
+                            </button>
+                        </div>
+                    @endforeach
+                </div>
+                <div data-sub-settings-panel class="hidden mt-2 p-3 bg-gray-100 dark:bg-gray-800 rounded-lg">
+                    <div class="flex flex-wrap gap-4">
+                        <div>
+                            <label class="text-xs text-gray-600 dark:text-gray-400 block mb-1">Font Size</label>
+                            <div class="flex gap-1">
+                                <button onclick="setSubSize('sm')" class="sub-size-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-size="sm">A</button>
+                                <button onclick="setSubSize('md')" class="sub-size-btn px-2 py-1 text-sm rounded bg-gray-200 dark:bg-gray-700 ring-2 ring-purple-500 text-gray-700 dark:text-gray-300" data-size="md">A</button>
+                                <button onclick="setSubSize('lg')" class="sub-size-btn px-2 py-1 text-base rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-size="lg">A</button>
+                            </div>
+                        </div>
+                        <div>
+                            <label class="text-xs text-gray-600 dark:text-gray-400 block mb-1">Background</label>
+                            <div class="flex gap-1">
+                                <button onclick="setSubBg('off')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-bg="off">Off</button>
+                                <button onclick="setSubBg('semi')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 ring-2 ring-purple-500 text-gray-700 dark:text-gray-300" data-bg="semi">Semi</button>
+                                <button onclick="setSubBg('solid')" class="sub-bg-btn px-2 py-1 text-xs rounded bg-gray-200 dark:bg-gray-700 hover:bg-gray-300 dark:hover:bg-gray-600 text-gray-700 dark:text-gray-300" data-bg="solid">Solid</button>
+                            </div>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        @endif
+
         <div class="mb-4 flex flex-wrap items-center gap-3">
             <button id="download-btn" onclick="startDownload()"
                 class="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:opacity-60 disabled:cursor-not-allowed text-white rounded-lg transition text-sm font-medium">
@@ -215,18 +273,20 @@
         </div>
 
         @if($episodes->count() > 1)
-            <div class="mb-4 backdrop-opacity-15">
-                <h3 class="text-sm font-medium text-gray-700 dark:text-gray-300 mb-2">Episodes</h3>
-                <div class="grid grid-cols-4 sm:grid-cols-6 md:grid-cols-8 lg:grid-cols-10 gap-1.5 max-h-48 overflow-y-auto p-2 bg-gray-100 dark:bg-gray-800 rounded-lg">
+            <div class="mt-8">
+                <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Episodes</h2>
+                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                     @foreach($episodes as $ep)
                         <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $ep->number]) }}"
-                            class="px-2 py-1.5 text-center text-xs rounded transition
+                            class="flex flex-col items-center gap-1 p-2 rounded-lg transition text-center
                                 @if($ep->id === $episode->id)
                                     bg-purple-600 text-white ring-2 ring-purple-400
                                 @else
-                                    bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-gray-300 dark:hover:bg-gray-600
-                                @endif">
-                            {{ $ep->number }}
+                                    bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800
+                                @endif
+                                @if($ep->is_filler) ring-1 ring-yellow-600 @endif">
+                            <span class="text-xs font-medium {{ $ep->id === $episode->id ? 'text-white' : 'text-gray-900 dark:text-white' }} leading-tight truncate w-full">{{ \App\Support\EpisodeTitle::title($ep->title, (int) $ep->number) }}</span>
+                            <span class="text-[10px] {{ $ep->id === $episode->id ? 'text-purple-100' : 'text-gray-500 dark:text-gray-400' }}">EP {{ $ep->number }}</span>
                         </a>
                     @endforeach
                 </div>
@@ -308,6 +368,29 @@
     #player-controls-panel .sub-size-btn:hover,
     #player-controls-panel .sub-bg-btn:hover {
         background: rgba(255,255,255,0.2);
+    }
+    #player-container:fullscreen,
+    #player-container:-webkit-full-screen {
+        width: 100vw;
+        height: 100vh;
+        max-width: none;
+        border-radius: 0;
+        background: #000;
+    }
+    #player-container:fullscreen video,
+    #player-container:fullscreen iframe,
+    #player-container:-webkit-full-screen video,
+    #player-container:-webkit-full-screen iframe {
+        width: 100%;
+        height: 100%;
+    }
+    #player-container:fullscreen #player-controls-toggle,
+    #player-container:fullscreen #player-fullscreen-btn,
+    #player-container:fullscreen #player-controls-panel,
+    #player-container:-webkit-full-screen #player-controls-toggle,
+    #player-container:-webkit-full-screen #player-fullscreen-btn,
+    #player-container:-webkit-full-screen #player-controls-panel {
+        z-index: 2147483647;
     }
 </style>
 @endpush
@@ -804,6 +887,40 @@
             if (panel) panel.classList.toggle('hidden');
         }
 
+        function getFullscreenElement() {
+            return document.fullscreenElement || document.webkitFullscreenElement || document.msFullscreenElement || null;
+        }
+
+        function isPlayerFullscreen() {
+            const container = document.getElementById('player-container');
+            return !!container && getFullscreenElement() === container;
+        }
+
+        function syncFullscreenUi() {
+            const active = isPlayerFullscreen();
+            const enterIcon = document.getElementById('player-fullscreen-icon-enter');
+            const exitIcon = document.getElementById('player-fullscreen-icon-exit');
+            const btn = document.getElementById('player-fullscreen-btn');
+            if (enterIcon) enterIcon.classList.toggle('hidden', active);
+            if (exitIcon) exitIcon.classList.toggle('hidden', !active);
+            if (btn) {
+                btn.title = active ? 'Exit fullscreen' : 'Fullscreen';
+                btn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
+            }
+        }
+
+        function togglePlayerFullscreen() {
+            const container = document.getElementById('player-container');
+            if (!container) return;
+            if (isPlayerFullscreen()) {
+                const exit = document.exitFullscreen || document.webkitExitFullscreen || document.msExitFullscreen;
+                if (exit) Promise.resolve(exit.call(document)).catch(function () {});
+                return;
+            }
+            const request = container.requestFullscreen || container.webkitRequestFullscreen || container.msRequestFullscreen;
+            if (request) Promise.resolve(request.call(container)).catch(function () {});
+        }
+
         function loadSource(index) {
             const src = sources[index];
             if (!src || !player) return;
@@ -839,14 +956,16 @@
                     embedOpenLink.href = src.url;
                     embedOpenLink.classList.remove('hidden');
                 }
-                document.getElementById('quality-section')?.classList.add('hidden');
+                document.querySelectorAll('[data-quality-section]').forEach(function (el) { el.classList.add('hidden'); });
                 document.getElementById('player-controls-toggle')?.classList.add('hidden');
                 document.getElementById('player-controls-panel')?.classList.add('hidden');
+                document.getElementById('player-fullscreen-btn')?.classList.add('hidden');
                 return;
             }
 
             if (embedOpenLink) embedOpenLink.classList.add('hidden');
             document.getElementById('player-controls-toggle')?.classList.remove('hidden');
+            document.getElementById('player-fullscreen-btn')?.classList.remove('hidden');
             player.classList.remove('hidden');
 
             const proxyUrl = @json(route('proxy.source', ['source' => 0])).replace('/0', '/' + src.id);
@@ -979,7 +1098,7 @@
                 return;
             }
 
-            document.getElementById('quality-section')?.classList.add('hidden');
+            document.querySelectorAll('[data-quality-section]').forEach(function (el) { el.classList.add('hidden'); });
 
             player.src = src.url;
             player.load();
@@ -1006,8 +1125,9 @@
             if (userInitiated) userSelectedQuality = true;
             hls.currentLevel = level;
             document.querySelectorAll('.quality-btn').forEach(function (btn) {
-                btn.classList.toggle('ring-2', parseInt(btn.dataset.level, 10) === level);
-                btn.classList.toggle('ring-purple-500', parseInt(btn.dataset.level, 10) === level);
+                const active = parseInt(btn.dataset.level, 10) === level;
+                btn.classList.toggle('ring-2', active);
+                btn.classList.toggle('ring-purple-500', active);
             });
         }
 
@@ -1049,20 +1169,34 @@
         }
 
         function buildQualitySelector() {
-            var container = document.getElementById('quality-selector');
-            var section = document.getElementById('quality-section');
-            if (!container || !section || !hls) return;
-            container.innerHTML = '<button onclick="setQuality(-1, true)" class="quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300" data-level="-1">Auto</button>';
-            hls.levels.forEach(function (level, i) {
-                var label = level.height ? level.height + 'p' : (level.name ? level.name : 'Quality ' + i);
-                var btn = document.createElement('button');
-                btn.className = 'quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
-                btn.dataset.level = i;
-                btn.textContent = label;
-                btn.onclick = function () { setQuality(i, true); };
-                container.appendChild(btn);
+            var containers = document.querySelectorAll('[data-quality-selector]');
+            var sections = document.querySelectorAll('[data-quality-section]');
+            if (!containers.length || !hls) return;
+            containers.forEach(function (container) {
+                var inOverlay = !!container.closest('#player-controls-panel');
+                container.innerHTML = '';
+                var autoBtn = document.createElement('button');
+                autoBtn.className = inOverlay
+                    ? 'quality-btn px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-100'
+                    : 'quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
+                autoBtn.dataset.level = '-1';
+                autoBtn.textContent = 'Auto';
+                autoBtn.onclick = function () { setQuality(-1, true); };
+                container.appendChild(autoBtn);
+
+                hls.levels.forEach(function (level, i) {
+                    var label = level.height ? level.height + 'p' : (level.name ? level.name : 'Quality ' + i);
+                    var btn = document.createElement('button');
+                    btn.className = inOverlay
+                        ? 'quality-btn px-2 py-1 bg-white/10 hover:bg-white/20 rounded text-xs text-gray-100'
+                        : 'quality-btn px-3 py-1 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded text-sm text-gray-700 dark:text-gray-300';
+                    btn.dataset.level = String(i);
+                    btn.textContent = label;
+                    btn.onclick = function () { setQuality(i, true); };
+                    container.appendChild(btn);
+                });
             });
-            section.classList.remove('hidden');
+            sections.forEach(function (section) { section.classList.toggle('hidden', !hls || !hls.levels || hls.levels.length === 0); });
         }
 
         function changeSource(index) {
@@ -1205,28 +1339,19 @@
             activeSubLang = lang;
 
             document.querySelectorAll('.sub-btn').forEach(function (btn) {
-                btn.classList.remove('active', 'ring-2', 'ring-purple-500');
-                btn.style.boxShadow = 'none';
+                const match = (btn.dataset.subLang || '') === (lang || '');
+                btn.classList.toggle('active', match);
+                btn.classList.toggle('ring-2', match);
+                btn.classList.toggle('ring-purple-500', match);
+                btn.style.boxShadow = match ? '0 0 0 2px rgb(168 85 247)' : 'none';
             });
 
             if (lang) {
-                var activeBtn = document.querySelector('.sub-' + lang);
-                if (activeBtn) {
-                    activeBtn.classList.add('active', 'ring-2', 'ring-purple-500');
-                    activeBtn.style.boxShadow = '0 0 0 2px rgb(168 85 247)';
-                }
                 showSubToast('Subtitles: ' + (LANG_LABELS[lang] || lang.toUpperCase()));
-                applySubtitleModes();
             } else {
-                var offBtn = document.querySelector('.sub-off');
-                if (offBtn) {
-                    offBtn.classList.add('active', 'ring-2', 'ring-purple-500');
-                    offBtn.style.boxShadow = '0 0 0 2px rgb(168 85 247)';
-                }
                 showSubToast('Subtitles: Off');
-                applySubtitleModes();
             }
-
+            applySubtitleModes();
             localStorage.setItem(STORAGE_KEY_SUB, lang || '');
         }
 
@@ -1288,8 +1413,9 @@
         // ─── Subtitle Settings ──────────────────────────────────────────────
 
         function toggleSubSettings() {
-            var panel = document.getElementById('sub-settings-panel');
-            if (panel) panel.classList.toggle('hidden');
+            document.querySelectorAll('[data-sub-settings-panel]').forEach(function (panel) {
+                panel.classList.toggle('hidden');
+            });
         }
 
         function setSubSize(size) {
@@ -1489,6 +1615,10 @@
             }
             loadSubSettings();
             renderSourceButtons();
+            syncFullscreenUi();
+            ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(function (evt) {
+                document.addEventListener(evt, syncFullscreenUi);
+            });
             if (sources.length === 0) {
                 pollSources();
             } else {
