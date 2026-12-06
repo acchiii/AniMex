@@ -371,7 +371,7 @@
         const blockedSources = new Set();
 
         function pollSources() {
-            if (!sourcesPending || sourcePolls >= 12) return;
+            if (sourcePolls >= 12) return;
             sourcePolls++;
             fetch(sourcesEndpoint, {
                 headers: { 'Accept': 'application/json' },
@@ -1363,8 +1363,11 @@
             }
             loadSubSettings();
             renderSourceButtons();
-            pollSources();
-            if (sources.length > 0) loadSource(0);
+            if (sources.length === 0) {
+                pollSources();
+            } else {
+                loadSource(0);
+            }
             setTimeout(function () {
                 if (activeSubLang) {
                     selectSubtitle(activeSubLang);

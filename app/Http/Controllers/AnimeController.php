@@ -71,10 +71,13 @@ class AnimeController extends Controller
             $query->where('year', $request->year);
         }
 
-        if ($request->has('search') && $request->search) {
-            $query->where(function ($q) use ($request) {
-                $q->where('title', 'like', '%'.$request->search.'%')
-                    ->orWhere('synopsis', 'like', '%'.$request->search.'%');
+        $search = trim((string) $request->query('search', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                    ->orWhere('title_english', 'like', "%{$search}%")
+                    ->orWhere('title_japanese', 'like', "%{$search}%")
+                    ->orWhere('synopsis', 'like', "%{$search}%");
             });
         }
 
@@ -132,20 +135,18 @@ class AnimeController extends Controller
             ->where('number', $episodeNumber)
             ->firstOrFail();
 
-        $this->refreshExpiredSourcesIfNeeded($anime, $episode);
-
         $episode->load(['sources' => function ($q) {
             $q->usable()->orderBy('failure_count')->orderByDesc('quality');
         }, 'subtitles']);
 
-        $sourcesPending = ! $episode->sources()->usable()->exists();
+        $sourcesPending = $episode->sources->isEmpty();
 
         // All episodes for the episode list
-        $episodes = $anime->episodes()->orderBy('number')->get();
+        $episodes = $anime->episodes()->orderBy('number')->get(['id', 'anime_id', 'number', 'title', 'is_filler']);
 
         // Next/Previous episodes
         $nextEpisode = $episodes->firstWhere('number', '>', $episodeNumber);
-        $prevEpisode = $episodes->firstWhere('number', '<', $episodeNumber);
+        $prevEpisode = $episodes->last(fn ($ep) => $ep->number < $episodeNumber);
 
         // Update watch history
         if (auth()->check()) {

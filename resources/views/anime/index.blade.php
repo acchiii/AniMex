@@ -2,8 +2,11 @@
 
 @section('content')
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
-    <div class="flex items-center justify-between mb-8">
+    <div class="flex items-center justify-between mb-8 gap-4 flex-wrap">
         <h1 class="text-2xl font-semibold text-gray-900 dark:text-white">@if(request('search'))Results for "{{ request('search') }}"@else Browse Anime @endif</h1>
+        @if(request('search'))
+            <a href="{{ route('anime.index') }}" class="text-sm text-gray-500 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition">Clear search</a>
+        @endif
     </div>
 
     @if($anime->isEmpty())

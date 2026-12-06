@@ -16,9 +16,24 @@ use Illuminate\Support\Str;
 
 class AdminAnimeController extends Controller
 {
-    public function index()
+    public function index(Request $request)
     {
-        $anime = Anime::withCount(['episodes as episode_rows_count'])->with('studio')->latest()->paginate(20);
+        $query = Anime::withCount(['episodes as episode_rows_count'])->with('studio');
+
+        $search = trim((string) $request->query('q', ''));
+        if ($search !== '') {
+            $query->where(function ($q) use ($search) {
+                $q->where('title', 'like', "%{$search}%")
+                    ->orWhere('title_english', 'like', "%{$search}%")
+                    ->orWhere('title_japanese', 'like', "%{$search}%")
+                    ->orWhere('slug', 'like', "%{$search}%")
+                    ->orWhereHas('studio', function ($studioQuery) use ($search) {
+                        $studioQuery->where('name', 'like', "%{$search}%");
+                    });
+            });
+        }
+
+        $anime = $query->latest()->paginate(20)->withQueryString();
 
         return view('admin.anime.index', compact('anime'));
     }

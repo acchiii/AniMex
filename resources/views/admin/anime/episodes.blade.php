@@ -83,7 +83,7 @@
 
     <div class="divide-y divide-gray-200 dark:divide-gray-800">
         @forelse($episodes as $ep)
-            <div class="px-5 py-3">
+            <div id="episode-{{ $ep->id }}" class="px-5 py-3 scroll-mt-24">
                 <div class="flex items-center gap-4">
                     <div class="w-10 h-10 bg-purple-600/10 rounded-lg flex items-center justify-center text-sm font-medium text-purple-600 dark:text-purple-300 flex-shrink-0">{{ $ep->number }}</div>
                     <div class="flex-1 min-w-0">

@@ -15,17 +15,20 @@
             <p class="text-sm text-gray-500 dark:text-gray-400">Manage your anime catalog</p>
         </div>
 
-        <form method="GET" action="{{ route('admin.anime.index') }}" class="flex items-center gap-2" onsubmit="return window.setPendingForm(this)">
+        <form method="GET" action="{{ route('admin.anime.index') }}" class="flex items-center gap-2">
             <input
                 type="text"
                 name="q"
                 value="{{ request('q') }}"
-                placeholder="Search (coming soon)"
+                placeholder="Search anime..."
                 class="w-64 max-w-full rounded-lg border border-gray-200 dark:border-gray-800 bg-white/70 dark:bg-gray-900/30 px-3 py-2 text-sm text-gray-900 dark:text-gray-100 placeholder:text-gray-400 focus:outline-none focus:ring-2 focus:ring-purple-500/30"
             />
             <button type="submit" class="px-3 py-2 rounded-lg text-sm bg-gray-800/70 text-gray-200 hover:bg-gray-800 transition border border-gray-700/60 dark:bg-gray-800/60 dark:text-gray-100 dark:border-gray-700/60">
                 Search
             </button>
+            @if(request('q'))
+                <a href="{{ route('admin.anime.index') }}" class="px-3 py-2 rounded-lg text-sm text-gray-500 hover:text-gray-700 dark:text-gray-400 dark:hover:text-gray-200 transition">Clear</a>
+            @endif
         </form>
     </div>
 

@@ -67,18 +67,18 @@
             </div>
             <div class="divide-y divide-gray-200 dark:divide-gray-800">
                 @forelse($recentAnime ?? [] as $item)
-                    <div class="px-5 py-3 flex items-center gap-3">
+                    <a href="{{ route('admin.anime.edit', $item) }}" class="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition">
                         <div class="w-10 h-14 rounded bg-gray-100 dark:bg-gray-800 overflow-hidden flex-shrink-0">
                             @if($item->cover_image)
                                 <img src="{{ str_starts_with($item->cover_image, 'http') ? $item->cover_image : asset('storage/' . $item->cover_image) }}" class="w-full h-full object-cover" onerror="this.style.display='none'">
                             @endif
                         </div>
                         <div class="flex-1 min-w-0">
-                            <p class="text-sm font-medium truncate">{{ $item->title_english ?: $item->title }}</p>
+                            <p class="text-sm font-medium truncate text-gray-900 dark:text-gray-100">{{ $item->title_english ?: $item->title }}</p>
                             <p class="text-xs text-gray-600 dark:text-gray-400">{{ $item->type }} &middot; {{ $item->status }} @if($item->studio) &middot; {{ $item->studio->name }} @endif</p>
                         </div>
-                        <a href="{{ route('admin.anime.edit', $item) }}" class="text-xs text-purple-400 hover:text-purple-300 dark:text-purple-300">Edit</a>
-                    </div>
+                        <span class="text-xs text-purple-400 hover:text-purple-300 dark:text-purple-300">Edit</span>
+                    </a>
                 @empty
                     <p class="px-5 py-8 text-center text-gray-500 dark:text-gray-400 text-sm">No anime added yet.</p>
                 @endforelse
@@ -91,13 +91,25 @@
             </div>
             <div class="divide-y divide-gray-200 dark:divide-gray-800">
                 @forelse($recentEpisodes ?? [] as $ep)
-                    <div class="px-5 py-3 flex items-center gap-3">
-                        <div class="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center text-sm font-medium flex-shrink-0 text-gray-900 dark:text-gray-100">{{ $ep->number }}</div>
-                        <div class="flex-1 min-w-0">
-                            <p class="text-sm font-medium truncate">{{ $ep->title ?: 'Episode ' . $ep->number }}</p>
-                            <p class="text-xs text-gray-600 dark:text-gray-400 truncate">{{ optional($ep->anime)->title_english ?: optional($ep->anime)->title }}</p>
+                    @php($episodeAnime = $ep->anime)
+                    @if($episodeAnime)
+                        <a href="{{ route('admin.anime.episodes', $episodeAnime) }}#episode-{{ $ep->id }}" class="px-5 py-3 flex items-center gap-3 hover:bg-gray-50 dark:hover:bg-gray-800/60 transition">
+                            <div class="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center text-sm font-medium flex-shrink-0 text-gray-900 dark:text-gray-100">{{ $ep->number }}</div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium truncate text-gray-900 dark:text-gray-100">{{ $ep->title ?: 'Episode ' . $ep->number }}</p>
+                                <p class="text-xs text-gray-600 dark:text-gray-400 truncate">{{ $episodeAnime->title_english ?: $episodeAnime->title }}</p>
+                            </div>
+                            <span class="text-xs text-gray-400 dark:text-gray-500">Open</span>
+                        </a>
+                    @else
+                        <div class="px-5 py-3 flex items-center gap-3">
+                            <div class="w-10 h-10 bg-gray-100 dark:bg-gray-800 rounded-lg flex items-center justify-center text-sm font-medium flex-shrink-0 text-gray-900 dark:text-gray-100">{{ $ep->number }}</div>
+                            <div class="flex-1 min-w-0">
+                                <p class="text-sm font-medium truncate text-gray-900 dark:text-gray-100">{{ $ep->title ?: 'Episode ' . $ep->number }}</p>
+                                <p class="text-xs text-gray-600 dark:text-gray-400 truncate">Unknown anime</p>
+                            </div>
                         </div>
-                    </div>
+                    @endif
                 @empty
                     <p class="px-5 py-8 text-center text-gray-500 dark:text-gray-400 text-sm">No episodes yet.</p>
                 @endforelse
