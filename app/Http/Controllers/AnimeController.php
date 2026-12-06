@@ -137,7 +137,11 @@ class AnimeController extends Controller
             ->firstOrFail();
 
         $episode->load(['sources' => function ($q) {
-            $q->usable()->orderBy('failure_count')->orderByDesc('quality');
+            $q->usable()
+                ->where('language', 'sub')
+                ->orderBy('failure_count')
+                ->orderByDesc('quality')
+                ->limit(1);
         }, 'subtitles']);
 
         $sourcesPending = $episode->sources->isEmpty();
@@ -390,7 +394,7 @@ class AnimeController extends Controller
             return;
         }
 
-        if ($episode->sources()->usable()->exists()) {
+        if ($episode->sources()->usable()->where('language', 'sub')->exists()) {
             return;
         }
 
@@ -452,11 +456,20 @@ class AnimeController extends Controller
     private function buildSourcesPayload(Anime $anime, Episode $episode): array
     {
         $episode->load(['sources' => function ($query) {
-            $query->usable()->orderBy('failure_count')->orderByDesc('quality');
+            $query->usable()
+                ->where('language', 'sub')
+                ->orderBy('failure_count')
+                ->orderByDesc('quality');
         }, 'subtitles']);
 
-        $sourceWithHeaders = $episode->sources->first(fn ($source) => ! empty($source->headers));
-        $subtitleSourceId = $sourceWithHeaders?->id ?? $episode->sources->first()?->id;
+        $sources = $episode->sources
+            ->filter(fn ($source) => strtolower((string) $source->language) !== 'dub')
+            ->sortBy(fn ($source) => [($source->type ?? 'mp4') === 'embed' ? 1 : 0, (int) $source->failure_count, $this->qualityRank($source->quality) * -1])
+            ->take(1)
+            ->values();
+
+        $sourceWithHeaders = $sources->first(fn ($source) => ! empty($source->headers));
+        $subtitleSourceId = $sourceWithHeaders?->id ?? $sources->first()?->id;
         $proxyUrl = route('proxy.subtitle');
 
         $normalizeLanguage = function ($language): ?string {
@@ -502,8 +515,9 @@ class AnimeController extends Controller
             ->all();
 
         return [
-            'status' => 'ready',
-            'sources' => $episode->sources->map(fn ($source) => [
+            'status' => $sources->isEmpty() ? 'error' : 'ready',
+            'error' => $sources->isEmpty() ? 'No subbed video sources available' : null,
+            'sources' => $sources->map(fn ($source) => [
                 'id' => $source->id,
                 'url' => $source->url,
                 'type' => $source->type ?? 'mp4',
@@ -517,6 +531,18 @@ class AnimeController extends Controller
         ];
     }
 
+    private function qualityRank(?string $quality): int
+    {
+        return match (strtolower((string) $quality)) {
+            '4k', '2160p' => 2160,
+            '1080p' => 1080,
+            '720p' => 720,
+            '480p' => 480,
+            '360p' => 360,
+            default => (int) preg_replace('/\D/', '', (string) $quality),
+        };
+    }
+
     private function fetchSourcesOnTheFly($anime, $episode): array
     {
         try {
@@ -526,7 +552,7 @@ class AnimeController extends Controller
             }
 
             try {
-                if ($episode->sources()->usable()->exists()) {
+                if ($episode->sources()->usable()->where('language', 'sub')->exists()) {
                     return ['status' => 'ready'];
                 }
 
@@ -536,8 +562,15 @@ class AnimeController extends Controller
                     (int) ($anime->anilist_id ?? 0), (int) $episode->number, $title
                 );
 
-                if (! empty($result['error']) || empty($result['sources'])) {
-                    $error = $result['error'] ?? 'All providers returned no sources';
+                $subSources = collect($result['sources'] ?? [])
+                    ->filter(fn ($source) => is_array($source) && strtolower((string) ($source['language'] ?? 'sub')) !== 'dub')
+                    ->values()
+                    ->all();
+
+                if (! empty($result['error']) || empty($subSources)) {
+                    $error = empty($subSources) && empty($result['error'])
+                        ? 'No subbed sources found'
+                        : ($result['error'] ?? 'All providers returned no sources');
                     $this->safeLog('warning', 'On-the-fly source fetch failed', [
                         'anime' => $anime->id, 'episode' => $episode->id, 'title' => $title,
                         'error' => $error,
@@ -546,6 +579,7 @@ class AnimeController extends Controller
                     return ['status' => 'error', 'error' => $error];
                 }
 
+                $result['sources'] = $subSources;
                 $this->storeSources($episode, $result);
 
                 return ['status' => 'ready'];

@@ -14,99 +14,92 @@
         @endif
         <div class="aspect-video bg-black rounded-lg overflow-hidden mb-4 relative" id="player-container">
             @php
-                $visibleSubtitles = collect();
-                $subtitleSourceId = null;
-                $defaultSubtitleLanguage = null;
+                $subtitleSource = $episode->sources->first(fn($s) => !empty($s->headers));
+                $subtitleSourceId = $subtitleSource->id ?? $episode->sources->first()?->id;
+
+                $normalizeSubtitleLanguage = function ($language) {
+                    $value = strtolower((string) $language);
+                    if (str_starts_with($value, 'ja') || str_starts_with($value, 'jp')) {
+                        return 'ja';
+                    }
+                    if (str_starts_with($value, 'en')) {
+                        return 'en';
+                    }
+
+                    return null;
+                };
+
+                $visibleSubtitles = $episode->subtitles
+                    ->map(function ($subtitle, $index) use ($normalizeSubtitleLanguage) {
+                        $language = $normalizeSubtitleLanguage($subtitle->language);
+                        $format = strtolower((string) pathinfo((string) parse_url($subtitle->file_path, PHP_URL_PATH), PATHINFO_EXTENSION));
+                        $score = ($subtitle->is_default ? 1000 : 0)
+                            + (! $subtitle->is_default && in_array($format, ['vtt', 'srt'], true) ? 50 : 0)
+                            - (preg_match('/sign|song|ai|dubtitle/i', (string) $subtitle->label) ? 200 : 0);
+
+                        return [
+                            'language' => $language,
+                            'label' => (string) $subtitle->label,
+                            'file_path' => (string) $subtitle->file_path,
+                            'is_default' => (bool) $subtitle->is_default,
+                            'score' => $score,
+                            'position' => $index,
+                        ];
+                    })
+                    ->filter(fn($subtitle) => $subtitle['language'] !== null)
+                    ->sort(fn($a, $b) => [$b['score'], $a['position']] <=> [$a['score'], $b['position']])
+                    ->unique('language')
+                    ->sortBy(fn($subtitle) => $subtitle['language'] === 'en' ? 0 : 1)
+                    ->values();
+
+                $defaultSubtitleLanguage = $visibleSubtitles->firstWhere('is_default', true)['language']
+                    ?? $visibleSubtitles->first()['language']
+                    ?? null;
+                $initialSource = $episode->sources->first();
             @endphp
-            @if($episode->sources->count())
-                @php
-                    $subtitleSource = $episode->sources->first(fn($s) => !empty($s->headers));
-                    $subtitleSourceId = $subtitleSource->id ?? $episode->sources->first()?->id;
-
-                    $normalizeSubtitleLanguage = function ($language) {
-                        $value = strtolower((string) $language);
-                        if (str_starts_with($value, 'ja') || str_starts_with($value, 'jp')) {
-                            return 'ja';
-                        }
-                        if (str_starts_with($value, 'en')) {
-                            return 'en';
-                        }
-
-                        return null;
-                    };
-
-                    $visibleSubtitles = $episode->subtitles
-                        ->map(function ($subtitle, $index) use ($normalizeSubtitleLanguage) {
-                            $language = $normalizeSubtitleLanguage($subtitle->language);
-                            $format = strtolower((string) pathinfo((string) parse_url($subtitle->file_path, PHP_URL_PATH), PATHINFO_EXTENSION));
-                            $score = ($subtitle->is_default ? 1000 : 0)
-                                + (! $subtitle->is_default && in_array($format, ['vtt', 'srt'], true) ? 50 : 0)
-                                - (preg_match('/sign|song|ai|dubtitle/i', (string) $subtitle->label) ? 200 : 0);
-
-                            return [
-                                'language' => $language,
-                                'label' => (string) $subtitle->label,
-                                'file_path' => (string) $subtitle->file_path,
-                                'is_default' => (bool) $subtitle->is_default,
-                                'score' => $score,
-                                'position' => $index,
-                            ];
-                        })
-                        ->filter(fn($subtitle) => $subtitle['language'] !== null)
-                        ->sort(fn($a, $b) => [$b['score'], $a['position']] <=> [$a['score'], $b['position']])
-                        ->unique('language')
-                        ->sortBy(fn($subtitle) => $subtitle['language'] === 'en' ? 0 : 1)
-                        ->values();
-
-                    $defaultSubtitleLanguage = $visibleSubtitles->firstWhere('is_default', true)['language']
-                        ?? $visibleSubtitles->first()['language']
-                        ?? null;
-                @endphp
-                <video id="video-player" class="w-full h-full @if($episode->sources->first()->type === 'embed') hidden @endif"
-                    controls preload="metadata">
-                    @foreach($visibleSubtitles as $sub)
-                        @php
-                            $subParsed = parse_url($sub['file_path']);
-                            $isExternal = $subParsed && isset($subParsed['host']) && $subParsed['host'] !== request()->getHost();
-                            $subUrl = $isExternal
-                                ? route('proxy.subtitle', array_filter([
-                                    'url' => $sub['file_path'],
-                                    'source' => $subtitleSourceId,
-                                ]))
-                                : $sub['file_path'];
-                        @endphp
-                        <track kind="subtitles" src="{{ $subUrl }}" srclang="{{ $sub['language'] }}" label="{{ $sub['label'] }}" @if($sub['language'] === $defaultSubtitleLanguage) default @endif>
-                    @endforeach
-                </video>
-                <iframe id="embed-player" class="w-full h-full @if($episode->sources->first()->type !== 'embed') hidden @endif"
-                    frameborder="0" allowfullscreen></iframe>
-                <a id="embed-open-link" href="#" target="_blank" rel="noopener noreferrer"
-                    class="hidden absolute bottom-3 right-3 px-3 py-1.5 bg-black/70 text-white text-xs rounded">Open in new tab</a>
-                <div id="play-overlay"
-                    class="absolute inset-0 flex items-center justify-center bg-black/60 cursor-pointer hidden"
-                    onclick="playVideo()">
-                    <svg class="w-20 h-20 text-white opacity-80 hover:opacity-100 transition" fill="currentColor"
-                        viewBox="0 0 24 24">
-                        <path d="M8 5v14l11-7z" />
-                    </svg>
+            <video id="video-player" class="w-full h-full {{ $initialSource && $initialSource->type === 'embed' ? 'hidden' : '' }}"
+                controls preload="metadata">
+                @foreach($visibleSubtitles as $sub)
+                    @php
+                        $subParsed = parse_url($sub['file_path']);
+                        $isExternal = $subParsed && isset($subParsed['host']) && $subParsed['host'] !== request()->getHost();
+                        $subUrl = $isExternal
+                            ? route('proxy.subtitle', array_filter([
+                                'url' => $sub['file_path'],
+                                'source' => $subtitleSourceId,
+                            ]))
+                            : $sub['file_path'];
+                    @endphp
+                    <track kind="subtitles" src="{{ $subUrl }}" srclang="{{ $sub['language'] }}" label="{{ $sub['label'] }}" @if($sub['language'] === $defaultSubtitleLanguage) default @endif>
+                @endforeach
+            </video>
+            <iframe id="embed-player" class="w-full h-full {{ $initialSource && $initialSource->type === 'embed' ? '' : 'hidden' }}"
+                frameborder="0" allowfullscreen></iframe>
+            <a id="embed-open-link" href="#" target="_blank" rel="noopener noreferrer"
+                class="hidden absolute bottom-3 right-3 px-3 py-1.5 bg-black/70 text-white text-xs rounded">Open in new tab</a>
+            <div id="play-overlay"
+                class="absolute inset-0 flex items-center justify-center bg-black/60 cursor-pointer hidden"
+                onclick="playVideo()">
+                <svg class="w-20 h-20 text-white opacity-80 hover:opacity-100 transition" fill="currentColor"
+                    viewBox="0 0 24 24">
+                    <path d="M8 5v14l11-7z" />
+                </svg>
+            </div>
+            <div id="subtitle-hud"></div>
+            <div id="sources-status" class="absolute inset-0 flex items-center justify-center text-gray-500 dark:text-gray-400 {{ $initialSource ? 'hidden' : '' }}">
+                <div class="text-center px-4">
+                    @if($sourcesPending)
+                        <div id="sources-status-spinner" class="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-500 mx-auto mb-3"></div>
+                        <p id="sources-status-text">Finding video sources...</p>
+                    @else
+                        <svg id="sources-status-icon" class="w-16 h-16 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
+                                d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z">
+                            </path></svg>
+                        <p id="sources-status-text">No video sources available</p>
+                    @endif
                 </div>
-                <div id="subtitle-hud"></div>
-            @else
-                <div class="w-full h-full flex items-center justify-center text-gray-500 dark:text-gray-400">
-                    <div class="text-center" id="sources-status">
-                        @if($sourcesPending)
-                            <div class="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-500 mx-auto mb-3"></div>
-                            <p>Finding video sources...</p>
-                        @else
-                            <svg class="w-16 h-16 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                                <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
-                                    d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z">
-                                </path></svg>
-                            <p>No video sources available</p>
-                        @endif
-                    </div>
-                </div>
-            @endif
+            </div>
 
         </div>
 
@@ -375,27 +368,64 @@
         const blockedLevels = new Set();
         const blockedSources = new Set();
 
+        function setSourcesStatus(message, state) {
+            const statusEl = document.getElementById('sources-status');
+            const textEl = document.getElementById('sources-status-text');
+            const spinner = document.getElementById('sources-status-spinner');
+            const icon = document.getElementById('sources-status-icon');
+            if (!statusEl) return;
+            statusEl.classList.remove('hidden');
+            if (textEl) textEl.textContent = message;
+            if (spinner) spinner.classList.toggle('hidden', state !== 'loading');
+            if (icon) icon.classList.toggle('hidden', state === 'loading');
+        }
+
+        function hideSourcesStatus() {
+            const statusEl = document.getElementById('sources-status');
+            if (statusEl) statusEl.classList.add('hidden');
+        }
+
         function pollSources() {
-            if (sourcePolls >= 12) return;
+            if (sourcePolls >= 12) {
+                if (sources.length === 0) {
+                    setSourcesStatus('No video sources available. Please try again later.', 'error');
+                }
+                return;
+            }
             sourcePolls++;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(function () { controller.abort(); }, 20000);
+
             fetch(sourcesEndpoint, {
                 headers: { 'Accept': 'application/json' },
-                credentials: 'same-origin'
+                credentials: 'same-origin',
+                signal: controller.signal
             })
-                .then(function (response) { return response.json(); })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.json();
+                })
                 .then(function (data) {
-                    const statusEl = document.getElementById('sources-status');
                     if (data.status === 'ready') {
                         applySourcesPayload(data);
                         return;
                     }
                     if (data.status === 'error') {
-                        if (statusEl) statusEl.textContent = data.error || 'No video sources available';
+                        setSourcesStatus(data.error || 'No video sources available', 'error');
                         return;
                     }
                     setTimeout(pollSources, 2500);
                 })
-                .catch(function () { setTimeout(pollSources, 2500); });
+                .catch(function () {
+                    if (sourcePolls >= 12 && sources.length === 0) {
+                        setSourcesStatus('Could not load video sources. Please try again later.', 'error');
+                        return;
+                    }
+                    setTimeout(pollSources, 2500);
+                })
+                .finally(function () {
+                    clearTimeout(timeoutId);
+                });
         }
 
         const LANG_LABELS = { 'en': 'English', 'ja': '日本語' };
@@ -418,21 +448,23 @@
         const embedOpenLink = document.getElementById('embed-open-link');
         const playOverlay = document.getElementById('play-overlay');
 
-        player.addEventListener('play', function () {
-            userPaused = false;
-            suppressPauseEvent = false;
-            playOverlay.classList.add('hidden');
-        });
-        player.addEventListener('playing', function () {
-            userPaused = false;
-            suppressPauseEvent = false;
-            playOverlay.classList.add('hidden');
-        });
-        player.addEventListener('pause', function () {
-            if (! suppressPauseEvent) {
-                userPaused = true;
-            }
-        });
+        if (player) {
+            player.addEventListener('play', function () {
+                userPaused = false;
+                suppressPauseEvent = false;
+                if (playOverlay) playOverlay.classList.add('hidden');
+            });
+            player.addEventListener('playing', function () {
+                userPaused = false;
+                suppressPauseEvent = false;
+                if (playOverlay) playOverlay.classList.add('hidden');
+            });
+            player.addEventListener('pause', function () {
+                if (! suppressPauseEvent) {
+                    userPaused = true;
+                }
+            });
+        }
 
         let activeSubLang = null;
         let subtitleOffset = 0;
@@ -458,12 +490,13 @@
         }
 
         function showPlayOverlay() {
+            if (!player) return;
             if (! player.paused) {
                 suppressPauseEvent = true;
                 player.pause();
             }
             userPaused = true;
-            playOverlay.classList.remove('hidden');
+            if (playOverlay) playOverlay.classList.remove('hidden');
         }
 
         function cancelPendingPlay() {
@@ -473,6 +506,7 @@
         }
 
         function playPlayer() {
+            if (!player) return Promise.resolve();
             if (playPromise) return playPromise;
 
             let pending;
@@ -480,6 +514,10 @@
                 pending = player.play();
             } catch (e) {
                 pending = Promise.reject(e);
+            }
+
+            if (!pending || typeof pending.then !== 'function') {
+                return Promise.resolve();
             }
 
             playPromise = pending
@@ -573,13 +611,13 @@
             blockedLevels.clear();
             renderSourceButtons();
 
-            const statusEl = document.getElementById('sources-status');
-            if (statusEl) statusEl.textContent = 'Sources refreshed';
-
             if (sources.length === 0) {
                 sourceRefreshing = false;
+                setSourcesStatus((data && data.error) || 'No video sources available', 'error');
                 return;
             }
+
+            hideSourcesStatus();
 
             let nextIndex = 0;
             if (activeSource) {
@@ -727,15 +765,16 @@
 
         function playVideo() {
             userPaused = false;
-            playOverlay.classList.add('hidden');
+            if (playOverlay) playOverlay.classList.add('hidden');
             if (hls) { safeStartLoad(); }
             playPlayer();
         }
 
         function loadSource(index) {
             const src = sources[index];
-            if (!src) return;
+            if (!src || !player) return;
 
+            hideSourcesStatus();
             currentSourceIndex = index;
             suppressPauseEvent = true;
             setTimeout(function () { suppressPauseEvent = false; }, 150);
@@ -752,20 +791,24 @@
             player.onerror = null;
 
             player.classList.add('hidden');
-            embedPlayer.classList.add('hidden');
+            if (embedPlayer) embedPlayer.classList.add('hidden');
             player.removeAttribute('src');
-            embedPlayer.src = '';
+            if (embedPlayer) embedPlayer.src = '';
 
             if (src.type === 'embed') {
-                embedPlayer.src = src.url;
-                embedPlayer.classList.remove('hidden');
-                embedOpenLink.href = src.url;
-                embedOpenLink.classList.remove('hidden');
+                if (embedPlayer) {
+                    embedPlayer.src = src.url;
+                    embedPlayer.classList.remove('hidden');
+                }
+                if (embedOpenLink) {
+                    embedOpenLink.href = src.url;
+                    embedOpenLink.classList.remove('hidden');
+                }
                 document.getElementById('quality-section')?.classList.add('hidden');
                 return;
             }
 
-            embedOpenLink.classList.add('hidden');
+            if (embedOpenLink) embedOpenLink.classList.add('hidden');
             player.classList.remove('hidden');
 
             const proxyUrl = @json(route('proxy.source', ['source' => 0])).replace('/0', '/' + src.id);
@@ -948,7 +991,7 @@
             if (sources[index]) {
                 blockedSources.delete(sources[index].id);
             }
-            if (! userPaused) {
+            if (! userPaused && playOverlay) {
                 playOverlay.classList.add('hidden');
             }
             loadSource(index);
