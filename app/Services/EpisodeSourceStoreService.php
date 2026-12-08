@@ -17,7 +17,9 @@ class EpisodeSourceStoreService
         DB::transaction(function () use ($episode, $sources, $subtitles, $replace): void {
             if ($replace) {
                 EpisodeSource::where('episode_id', $episode->id)->delete();
-                Subtitle::where('episode_id', $episode->id)->delete();
+                if ($subtitles !== []) {
+                    Subtitle::where('episode_id', $episode->id)->delete();
+                }
             }
 
             $sort = $replace ? 0 : (int) $episode->sources()->max('sort_order') + 1;

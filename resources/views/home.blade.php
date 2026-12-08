@@ -60,7 +60,9 @@
     <section>
         <div class="flex items-center justify-between mb-5">
             <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Trending</h2>
-            <a href="{{ route('anime.popular') }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">View All <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Next">
+            <a href="{{ route('anime.popular') }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">
+                {{-- View All --}}
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Next">
   <path d="M9 5l7 7-7 7"/>
 </svg>
 
@@ -119,7 +121,9 @@
         <section>
             <div class="flex items-center justify-between mb-5">
                 <h2 class="text-xl font-semibold text-gray-900 dark:text-white">{{ $section['name'] }}</h2>
-                <a href="{{ route('anime.genre', $section['slug']) }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">View All <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Next">
+                <a href="{{ route('anime.genre', $section['slug']) }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">
+                    {{-- View All  --}}
+                    <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Next">
   <path d="M9 5l7 7-7 7"/>
 </svg>
 
