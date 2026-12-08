@@ -545,57 +545,65 @@ class AnimeController extends Controller
 
     private function fetchSourcesOnTheFly($anime, $episode): array
     {
+        $lock = null;
         try {
             $lock = Cache::lock("sources:fetch:{$episode->id}", 60);
             if (! $lock->get()) {
                 return ['status' => 'pending'];
             }
+        } catch (Throwable $e) {
+            $lock = null;
+            $this->safeLog('warning', 'Source fetch lock unavailable; continuing without lock', [
+                'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
+            ]);
+        }
 
-            try {
-                if ($episode->sources()->usable()->where('language', 'sub')->exists()) {
-                    return ['status' => 'ready'];
-                }
-
-                $service = app(AnilistVideoSourceService::class);
-                $title = $anime->title_english ?: $anime->title;
-                $result = $service->fetchEpisodeSources(
-                    (int) ($anime->anilist_id ?? 0), (int) $episode->number, $title
-                );
-
-                $subSources = collect($result['sources'] ?? [])
-                    ->filter(fn ($source) => is_array($source) && strtolower((string) ($source['language'] ?? 'sub')) !== 'dub')
-                    ->values()
-                    ->all();
-
-                if (! empty($result['error']) || empty($subSources)) {
-                    $error = empty($subSources) && empty($result['error'])
-                        ? 'No subbed sources found'
-                        : ($result['error'] ?? 'All providers returned no sources');
-                    $this->safeLog('warning', 'On-the-fly source fetch failed', [
-                        'anime' => $anime->id, 'episode' => $episode->id, 'title' => $title,
-                        'error' => $error,
-                    ]);
-
-                    return ['status' => 'error', 'error' => $error];
-                }
-
-                $result['sources'] = $subSources;
-                $this->storeSources($episode, $result);
-
+        try {
+            if ($episode->sources()->usable()->where('language', 'sub')->exists()) {
                 return ['status' => 'ready'];
-            } finally {
+            }
+
+            $service = app(AnilistVideoSourceService::class);
+            $title = $anime->title_english ?: $anime->title;
+            $result = $service->fetchEpisodeSources(
+                (int) ($anime->anilist_id ?? 0), (int) $episode->number, $title
+            );
+
+            $subSources = collect($result['sources'] ?? [])
+                ->filter(fn ($source) => is_array($source) && strtolower((string) ($source['language'] ?? 'sub')) !== 'dub')
+                ->values()
+                ->all();
+
+            if (! empty($result['error']) || empty($subSources)) {
+                $error = empty($subSources) && empty($result['error'])
+                    ? 'No subbed sources found'
+                    : ($result['error'] ?? 'All providers returned no sources');
+                $this->safeLog('warning', 'On-the-fly source fetch failed', [
+                    'anime' => $anime->id, 'episode' => $episode->id, 'title' => $title,
+                    'error' => $error,
+                ]);
+
+                return ['status' => 'error', 'error' => $error];
+            }
+
+            $result['sources'] = $subSources;
+            $this->storeSources($episode, $result);
+
+            return ['status' => 'ready'];
+        } catch (Throwable $e) {
+            $this->safeLog('error', 'On-the-fly source fetch failed unexpectedly', [
+                'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
+            ]);
+
+            return ['status' => 'error', 'error' => 'Could not check sources right now. Please try again.'];
+        } finally {
+            if ($lock !== null) {
                 try {
                     $lock->release();
                 } catch (Throwable $e) {
                     $this->safeLog('warning', 'Source fetch lock release failed', ['error' => $e->getMessage()]);
                 }
             }
-        } catch (Throwable $e) {
-            $this->safeLog('error', 'Source fetch lock failed', [
-                'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
-            ]);
-
-            return ['status' => 'error', 'error' => 'Could not check sources right now. Please try again.'];
         }
     }
 

@@ -30,9 +30,19 @@ class EpisodeSourceRefreshService
             return false;
         }
 
-        $lock = Cache::lock("sources:refresh:{$episode->id}", self::REFRESH_LOCK_SECONDS);
-        if (! $lock->get()) {
-            return false;
+        $lock = null;
+        try {
+            $lock = Cache::lock("sources:refresh:{$episode->id}", self::REFRESH_LOCK_SECONDS);
+            if (! $lock->get()) {
+                return false;
+            }
+        } catch (Throwable $e) {
+            $lock = null;
+            Log::warning('Episode source refresh lock unavailable; proceeding without lock', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         try {
@@ -58,10 +68,12 @@ class EpisodeSourceRefreshService
 
             return false;
         } finally {
-            try {
-                $lock->release();
-            } catch (Throwable $e) {
-                Log::warning('Source refresh lock release failed', ['error' => $e->getMessage()]);
+            if ($lock !== null) {
+                try {
+                    $lock->release();
+                } catch (Throwable $e) {
+                    Log::warning('Source refresh lock release failed', ['error' => $e->getMessage()]);
+                }
             }
         }
     }
@@ -79,9 +91,20 @@ class EpisodeSourceRefreshService
             return false;
         }
 
-        $lock = Cache::lock("sources:refresh-expired:{$sourceId}", self::REFRESH_LOCK_SECONDS);
-        if (! $lock->get()) {
-            return false;
+        $lock = null;
+        try {
+            $lock = Cache::lock("sources:refresh-expired:{$sourceId}", self::REFRESH_LOCK_SECONDS);
+            if (! $lock->get()) {
+                return false;
+            }
+        } catch (Throwable $e) {
+            $lock = null;
+            Log::warning('Expired source refresh lock unavailable; proceeding without lock', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_id' => $sourceId,
+                'error' => $e->getMessage(),
+            ]);
         }
 
         try {
@@ -107,10 +130,12 @@ class EpisodeSourceRefreshService
 
             return false;
         } finally {
-            try {
-                $lock->release();
-            } catch (Throwable $e) {
-                Log::warning('Expired source refresh lock release failed', ['error' => $e->getMessage()]);
+            if ($lock !== null) {
+                try {
+                    $lock->release();
+                } catch (Throwable $e) {
+                    Log::warning('Expired source refresh lock release failed', ['error' => $e->getMessage()]);
+                }
             }
         }
     }

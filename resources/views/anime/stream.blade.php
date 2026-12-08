@@ -487,7 +487,7 @@
         }
 
         function pollSources() {
-            if (sourcePolls >= 12) {
+            if (sourcePolls >= 24) {
                 if (sources.length === 0) {
                     setSourcesStatus('No video sources available. Please try again later.', 'error');
                 }
@@ -495,7 +495,7 @@
             }
             sourcePolls++;
             const controller = new AbortController();
-            const timeoutId = setTimeout(function () { controller.abort(); }, 20000);
+            const timeoutId = setTimeout(function () { controller.abort(); }, 45000);
 
             fetch(sourcesEndpoint, {
                 headers: { 'Accept': 'application/json' },
@@ -518,7 +518,7 @@
                     setTimeout(pollSources, 2500);
                 })
                 .catch(function () {
-                    if (sourcePolls >= 12 && sources.length === 0) {
+                    if (sourcePolls >= 24 && sources.length === 0) {
                         setSourcesStatus('Could not load video sources. Please try again later.', 'error');
                         return;
                     }
