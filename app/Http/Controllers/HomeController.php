@@ -6,6 +6,7 @@ use App\Models\AdPosition;
 use App\Models\Anime;
 use App\Models\Episode;
 use App\Models\Genre;
+use App\Services\AniListCatalogService;
 use Illuminate\Support\Facades\Cache;
 use Illuminate\Support\Facades\Log;
 use Throwable;
@@ -14,13 +15,35 @@ class HomeController extends Controller
 {
     private array $homeErrors = [];
 
-    public function index()
+    public function index(AniListCatalogService $aniList)
     {
         $user = auth()->user();
         $this->homeErrors = [];
 
-        $heroAnime = $this->rememberSafely('hero_anime', 1800, fn () => Anime::featured()->with(['genres'])->limit(5)->get()
-        );
+        $heroAnime = $this->rememberSafely('hero_anime_anilist_page_1', 1800, function () use ($aniList) {
+            $popular = collect($aniList->popular(1, 5));
+            $anilistIds = $popular->pluck('anilist_id')->filter()->all();
+            $malIds = $popular->pluck('mal_id')->filter()->all();
+
+            if ($anilistIds !== [] && $malIds !== []) {
+                $matches = Anime::with('genres')
+                    ->where(fn ($query) => $query->whereIn('anilist_id', $anilistIds)->orWhereIn('mal_id', $malIds))
+                    ->get();
+                $byAniListId = $matches->keyBy('anilist_id');
+                $byMalId = $matches->keyBy('mal_id');
+                $ordered = $popular->map(fn (array $item) => $byAniListId->get($item['anilist_id'])
+                    ?? $byMalId->get($item['mal_id']))
+                    ->filter()
+                    ->unique('id')
+                    ->values();
+
+                if ($ordered->isNotEmpty()) {
+                    return $ordered;
+                }
+            }
+
+            return Anime::featured()->with('genres')->limit(5)->get();
+        });
 
         if ($heroAnime !== null && $heroAnime->isEmpty()) {
             $heroAnime = $this->rememberSafely('hero_anime_fallback', 1800, fn () => Anime::trending()->with(['genres'])->limit(5)->get()
