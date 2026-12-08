@@ -121,7 +121,7 @@ class AnivexaVideoSourceService
             return ['sources' => [], 'error' => 'Anivexa base URL is not configured'];
         }
 
-        $candidates = $this->episodeCandidates($anilistId, $fresh)[$episodeNumber] ?? [];
+        $candidates = \array_slice($this->episodeCandidates($anilistId, $fresh)[$episodeNumber] ?? [], 0, 3);
         if (empty($candidates)) {
             return ['sources' => [], 'error' => "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}"];
         }
@@ -130,9 +130,10 @@ class AnivexaVideoSourceService
         $subtitles = [];
         $providers = [];
         $errors = [];
-        foreach ($candidates as $candidate) {
+        $watchResults = $this->fetchWatches($candidates, $fresh);
+        foreach ($candidates as $index => $candidate) {
             $provider = (string) $candidate['provider'];
-            $result = $this->fetchWatch((string) $candidate['path'], $provider, $fresh);
+            $result = $watchResults[$index] ?? ['sources' => [], 'subtitles' => [], 'error' => 'Anivexa watch request failed'];
             $added = $this->mergeWatchResult($result, $sources, $subtitles);
             if ($added > 0) {
                 $providers[] = $provider;
@@ -333,115 +334,95 @@ class AnivexaVideoSourceService
             }
         }
 
-        $chunks = array_values(array_chunk($providers, 3));
-        $responses = [];
-
-        try {
-            $responses = Http::withHeaders(['Accept' => 'application/json'])
-                ->pool(function ($pool) use ($chunks, $anilistId) {
-                    foreach ($chunks as $index => $group) {
-                        $url = $this->baseUrl.'/episodes/'.implode('/', $group).'/'.$anilistId.'?map=false';
-                        $pool->as((string) $index)->connectTimeout(3)->timeout(self::EPISODE_TIMEOUT)->get($url);
-                    }
-                });
-        } catch (Throwable $e) {
-            $this->lastError = $e->getMessage();
+        $result = ['mappings' => [], 'providers' => []];
+        $errors = [];
+        $url = $this->baseUrl.'/episodes/'.implode('/', $providers).'/'.$anilistId.'?map=false';
+        $response = $this->get($url, self::EPISODE_TIMEOUT);
+        if (! $this->isOk($response)) {
+            $this->lastError = $this->responseError($response, 'Anivexa episode request failed');
             foreach ($providers as $provider) {
                 $this->markProviderFailure($provider);
             }
+
+            return ['error' => $this->lastError];
         }
 
-        $result = ['mappings' => [], 'providers' => []];
-        $errors = [];
+        $data = $response->json();
+        if (! is_array($data)) {
+            $this->lastError = 'Anivexa returned an invalid episode response';
+            foreach ($providers as $provider) {
+                $this->markProviderFailure($provider);
+            }
 
-        foreach ($chunks as $index => $group) {
-            $response = $responses[(string) $index] ?? null;
-            if (! $this->isOk($response)) {
-                $errors[] = $this->responseError($response, 'Anivexa episode request failed');
-                foreach ($group as $provider) {
-                    $this->markProviderFailure($provider);
-                }
+            return ['error' => $this->lastError];
+        }
+
+        $mappings = Arr::get($data, 'mappings', []);
+        if (is_array($mappings)) {
+            $result['mappings'] = $mappings;
+        }
+
+        foreach ($providers as $provider) {
+            $block = Arr::get($data, $provider, []);
+            if (! is_array($block) || isset($block['error'])) {
+                $errors[] = (string) (is_array($block) ? Arr::get($block, 'error') : null) ?: "{$provider}: unavailable";
+                $this->markProviderFailure($provider);
 
                 continue;
             }
 
-            $data = $response->json();
-            if (! is_array($data)) {
-                $errors[] = 'Anivexa returned an invalid episode response';
-                foreach ($group as $provider) {
-                    $this->markProviderFailure($provider);
-                }
+            $lists = Arr::get($block, 'episodes', []);
+            if (! is_array($lists)) {
+                $this->markProviderFailure($provider);
 
                 continue;
             }
 
-            $mappings = Arr::get($data, 'mappings', []);
-            if (empty($result['mappings']) && is_array($mappings)) {
-                $result['mappings'] = $mappings;
-            }
+            $episodes = [];
+            $seen = [];
 
-            foreach ($group as $provider) {
-                $block = Arr::get($data, $provider, []);
-                if (! is_array($block) || isset($block['error'])) {
-                    $errors[] = (string) (is_array($block) ? Arr::get($block, 'error') : null) ?: "{$provider}: unavailable";
-                    $this->markProviderFailure($provider);
-
+            foreach (['sub', 'dub'] as $audio) {
+                $list = Arr::get($lists, $audio, []);
+                if (! is_array($list)) {
                     continue;
                 }
 
-                $lists = Arr::get($block, 'episodes', []);
-                if (! is_array($lists)) {
-                    $this->markProviderFailure($provider);
-
-                    continue;
-                }
-
-                $episodes = [];
-                $seen = [];
-
-                foreach (['sub', 'dub'] as $audio) {
-                    $list = Arr::get($lists, $audio, []);
-                    if (! is_array($list)) {
+                foreach ($list as $episode) {
+                    if (! is_array($episode)) {
                         continue;
                     }
 
-                    foreach ($list as $episode) {
-                        if (! is_array($episode)) {
-                            continue;
-                        }
-
-                        $number = $this->episodeNumber($episode['number'] ?? null);
-                        if ($number <= 0 || isset($seen[$number])) {
-                            continue;
-                        }
-                        $seen[$number] = true;
-
-                        $path = (string) ($episode['id'] ?? "watch/{$provider}/{$anilistId}/{$audio}/{$provider}-{$number}");
-                        $episodes[] = [
-                            'number' => $number,
-                            'audio' => $audio,
-                            'path' => ltrim($path, '/'),
-                            'title' => $episode['title'] ?? null,
-                            'image' => $episode['image'] ?? null,
-                            'description' => $episode['description'] ?? null,
-                            'releaseDate' => $episode['airDate'] ?? null,
-                        ];
+                    $number = $this->episodeNumber($episode['number'] ?? null);
+                    if ($number <= 0 || isset($seen[$number])) {
+                        continue;
                     }
+                    $seen[$number] = true;
+
+                    $path = (string) ($episode['id'] ?? "watch/{$provider}/{$anilistId}/{$audio}/{$provider}-{$number}");
+                    $episodes[] = [
+                        'number' => $number,
+                        'audio' => $audio,
+                        'path' => ltrim($path, '/'),
+                        'title' => $episode['title'] ?? null,
+                        'image' => $episode['image'] ?? null,
+                        'description' => $episode['description'] ?? null,
+                        'releaseDate' => $episode['airDate'] ?? null,
+                    ];
                 }
-
-                if (empty($episodes)) {
-                    $this->markProviderFailure($provider);
-
-                    continue;
-                }
-
-                $this->markProviderSuccess($provider);
-                $result['providers'][] = [
-                    'provider' => $provider,
-                    'meta' => Arr::get($block, 'meta', []),
-                    'episodes' => $episodes,
-                ];
             }
+
+            if (empty($episodes)) {
+                $this->markProviderFailure($provider);
+
+                continue;
+            }
+
+            $this->markProviderSuccess($provider);
+            $result['providers'][] = [
+                'provider' => $provider,
+                'meta' => Arr::get($block, 'meta', []),
+                'episodes' => $episodes,
+            ];
         }
 
         if (empty($result['providers'])) {
@@ -496,34 +477,74 @@ class AnivexaVideoSourceService
         return $candidates;
     }
 
-    private function fetchWatch(string $path, string $provider, bool $fresh = false): array
+    private function fetchWatches(array $candidates, bool $fresh = false): array
     {
-        $cacheKey = 'anivexa:watch:'.md5($this->baseUrl.'|'.$path);
-        if (! $fresh) {
-            $cached = $this->cacheGet($cacheKey);
-            if (is_array($cached)) {
-                if (empty($cached['sources'])) {
-                    $this->markProviderFailure($provider);
-                } else {
-                    $this->markProviderSuccess($provider);
+        $results = [];
+        $requests = [];
+
+        foreach ($candidates as $index => $candidate) {
+            $path = (string) $candidate['path'];
+            $provider = (string) $candidate['provider'];
+            $cacheKey = 'anivexa:watch:'.md5($this->baseUrl.'|'.$path);
+
+            if (! $fresh) {
+                $cached = $this->cacheGet($cacheKey);
+                if (is_array($cached)) {
+                    if (empty($cached['sources'])) {
+                        $this->markProviderFailure($provider);
+                    } else {
+                        $this->markProviderSuccess($provider);
+                    }
+                    $results[$index] = $cached;
+
+                    continue;
                 }
-
-                return $cached;
             }
+
+            $requests[$index] = [
+                'provider' => $provider,
+                'cache_key' => $cacheKey,
+                'url' => $this->watchUrl($path),
+            ];
         }
 
-        $response = $this->get($this->watchUrl($path));
-        $result = $this->parseWatchResponse($response, $provider);
-        $seconds = empty($result['sources']) ? 15 : self::WATCH_CACHE_SECONDS;
-        $this->cachePut($cacheKey, $result, $seconds);
-
-        if (empty($result['sources'])) {
-            $this->markProviderFailure($provider);
-        } else {
-            $this->markProviderSuccess($provider);
+        if (empty($requests)) {
+            return $results;
         }
 
-        return $result;
+        $responses = [];
+        try {
+            $responses = Http::withHeaders(['Accept' => 'application/json'])
+                ->pool(function ($pool) use ($requests) {
+                    foreach ($requests as $index => $request) {
+                        $pool->as((string) $index)
+                            ->connectTimeout(3)
+                            ->timeout(self::REQUEST_TIMEOUT)
+                            ->get($request['url']);
+                    }
+                });
+        } catch (Throwable $e) {
+            $this->safeLog('warning', 'Anivexa watch request pool failed', ['error' => $e->getMessage()]);
+        }
+
+        foreach ($requests as $index => $request) {
+            $result = $this->parseWatchResponse($responses[(string) $index] ?? null, $request['provider']);
+            $this->cachePut(
+                $request['cache_key'],
+                $result,
+                empty($result['sources']) ? 15 : self::WATCH_CACHE_SECONDS
+            );
+
+            if (empty($result['sources'])) {
+                $this->markProviderFailure($request['provider']);
+            } else {
+                $this->markProviderSuccess($request['provider']);
+            }
+
+            $results[$index] = $result;
+        }
+
+        return $results;
     }
 
     private function parseWatchResponse(mixed $response, string $provider): array

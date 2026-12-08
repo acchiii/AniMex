@@ -17,6 +17,8 @@ class EpisodeSourceStoreService
         $subtitles = $this->normalizeSubtitles($result['subtitles'] ?? []);
 
         DB::transaction(function () use ($episode, $sources, $subtitles, $replace): void {
+            $hasSubtitles = ! $replace && $episode->subtitles()->exists();
+
             if ($replace) {
                 EpisodeSource::where('episode_id', $episode->id)->delete();
                 if ($subtitles !== []) {
@@ -43,7 +45,7 @@ class EpisodeSourceStoreService
                 ]);
             }
 
-            if (! $replace && $episode->subtitles()->exists()) {
+            if ($hasSubtitles) {
                 return;
             }
 

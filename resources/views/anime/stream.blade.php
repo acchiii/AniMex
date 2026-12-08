@@ -464,6 +464,8 @@
         let sourceRefreshing = false;
         let playPromise = null;
         let nextEpisodePrefetched = false;
+        let nextEpisodePrefetchInFlight = false;
+        let nextEpisodePrefetchAttempts = 0;
         let nextEpisodeNavigating = false;
         let userSelectedQuality = false;
         const blockedLevels = new Set();
@@ -530,13 +532,39 @@
         }
 
         function prefetchNextEpisode() {
-            if (nextEpisodePrefetched || !nextSourcesEndpoint) return;
-            nextEpisodePrefetched = true;
+            if (nextEpisodePrefetched || nextEpisodePrefetchInFlight || !nextSourcesEndpoint || nextEpisodePrefetchAttempts >= 24) return;
+            nextEpisodePrefetchAttempts++;
+            nextEpisodePrefetchInFlight = true;
+            let retry = false;
+            const controller = new AbortController();
+            const timeoutId = setTimeout(function () { controller.abort(); }, 45000);
+
             fetch(nextSourcesEndpoint, {
                 headers: { 'Accept': 'application/json' },
                 credentials: 'same-origin',
-                keepalive: true
-            }).catch(function () { nextEpisodePrefetched = false; });
+                cache: 'no-store',
+                keepalive: true,
+                signal: controller.signal
+            })
+                .then(function (response) {
+                    if (!response.ok) throw new Error('HTTP ' + response.status);
+                    return response.json();
+                })
+                .then(function (data) {
+                    if (data.status === 'ready') {
+                        nextEpisodePrefetched = true;
+                    } else if (data.status === 'pending') {
+                        retry = true;
+                    }
+                })
+                .catch(function () { retry = true; })
+                .finally(function () {
+                    clearTimeout(timeoutId);
+                    nextEpisodePrefetchInFlight = false;
+                    if (retry && !nextEpisodePrefetched && nextEpisodePrefetchAttempts < 24) {
+                        setTimeout(prefetchNextEpisode, 2500);
+                    }
+                });
         }
 
         function goToNextEpisode() {
@@ -884,7 +912,6 @@
             userPaused = false;
             if (playOverlay) playOverlay.classList.add('hidden');
             if (hls) { safeStartLoad(); }
-            prefetchNextEpisode();
             playPlayer();
         }
 
@@ -1034,7 +1061,6 @@
                     buildQualitySelector();
                     applyDefaultQuality();
                     rebuildTracks();
-                    prefetchNextEpisode();
                     autoplay();
                 });
                 hls.on(Hls.Events.FRAG_LOADED, function () {
@@ -1115,14 +1141,12 @@
                     mp4UsingProxy = true;
                     player.src = proxyUrl;
                     player.load();
-                    prefetchNextEpisode();
                     autoplay();
                     return;
                 }
 
                 switchToNextSource('mp4');
             };
-            prefetchNextEpisode();
             autoplay();
         }
 
