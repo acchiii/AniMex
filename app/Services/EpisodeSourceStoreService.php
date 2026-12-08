@@ -61,6 +61,31 @@ class EpisodeSourceStoreService
         });
     }
 
+    public function storeSingle(Episode $episode, array $result, bool $replace = true): ?string
+    {
+        $sources = array_values(array_filter(
+            $this->normalizeSources($result['sources'] ?? []),
+            fn (array $source): bool => in_array(strtolower(trim($source['language'])), ['sub', 'subbed'], true)
+        ));
+        if ($sources === []) {
+            return null;
+        }
+
+        $selected = null;
+        foreach ($sources as $source) {
+            if (strtolower($source['quality']) === '720p') {
+                $selected = $source;
+                break;
+            }
+        }
+        $selected ??= $sources[0];
+
+        $result['sources'] = [$selected];
+        $this->store($episode, $result, $replace);
+
+        return $selected['quality'];
+    }
+
     public function storeOne(Episode $episode, array $result): ?string
     {
         $sources = $this->normalizeSources($result['sources'] ?? []);
@@ -127,13 +152,25 @@ class EpisodeSourceStoreService
 
     public function replaceExpired(Episode $episode, array $result, int $expiredSourceId): int
     {
-        $sources = $this->normalizeSources($result['sources'] ?? []);
+        $sources = array_values(array_filter(
+            $this->normalizeSources($result['sources'] ?? []),
+            fn (array $source): bool => in_array(strtolower(trim($source['language'])), ['sub', 'subbed'], true)
+        ));
         if ($sources === []) {
             return 0;
         }
 
+        $selected = null;
+        foreach ($sources as $source) {
+            if (strtolower($source['quality']) === '720p') {
+                $selected = $source;
+                break;
+            }
+        }
+        $selected ??= $sources[0];
+
         $replaced = 0;
-        DB::transaction(function () use ($episode, $sources, $expiredSourceId, $result, &$replaced): void {
+        DB::transaction(function () use ($episode, $selected, $expiredSourceId, $result, &$replaced): void {
             $expired = EpisodeSource::where('id', $expiredSourceId)
                 ->where('episode_id', $episode->id)
                 ->first();
@@ -141,22 +178,7 @@ class EpisodeSourceStoreService
                 return;
             }
 
-            $provider = (string) $expired->provider;
-            $pool = array_values(array_filter($sources, function (array $source) use ($provider): bool {
-                return $provider !== '' && (string) $source['provider'] === $provider;
-            }));
-            if ($pool === []) {
-                $pool = $sources;
-            }
-
-            $selected = null;
-            foreach ($pool as $source) {
-                if ((string) $source['quality'] === (string) $expired->quality) {
-                    $selected = $source;
-                    break;
-                }
-            }
-            $selected = $selected ?? $pool[0];
+            EpisodeSource::where('episode_id', $episode->id)->delete();
 
             EpisodeSource::create([
                 'episode_id' => $episode->id,
@@ -169,11 +191,10 @@ class EpisodeSourceStoreService
                 'provider' => $selected['provider'],
                 'expires_at' => now()->addHours(6),
                 'is_active' => $selected['is_active'],
-                'sort_order' => (int) $expired->sort_order,
+                'sort_order' => 0,
                 'type' => $selected['type'],
                 'language' => $selected['language'],
             ]);
-            $expired->delete();
             $replaced = 1;
 
             $existing = $episode->subtitles()->get(['language', 'file_path'])

@@ -13,7 +13,7 @@ use App\Models\Genre;
 use App\Models\Studio;
 use App\Models\Subtitle;
 use App\Models\WatchHistory;
-use App\Services\AnilistVideoSourceService;
+use App\Services\AnivexaVideoSourceService;
 use App\Services\EpisodeSourceRefreshService;
 use App\Services\EpisodeSourceStoreService;
 use App\Services\HlsDownloadService;
@@ -148,6 +148,7 @@ class AnimeController extends Controller
             $episode->load(['sources' => function ($q) {
                 $q->usable()
                     ->where('language', 'sub')
+                    ->orderByRaw("CASE WHEN quality = '720p' THEN 0 ELSE 1 END")
                     ->orderBy('failure_count')
                     ->orderByDesc('quality')
                     ->limit(1);
@@ -547,7 +548,12 @@ class AnimeController extends Controller
 
         $sources = $episode->sources
             ->filter(fn ($source) => strtolower((string) $source->language) !== 'dub')
-            ->sortBy(fn ($source) => [($source->type ?? 'mp4') === 'embed' ? 1 : 0, (int) $source->failure_count, $this->qualityRank($source->quality) * -1])
+            ->sortBy(fn ($source) => [
+                strtolower((string) $source->quality) === '720p' ? 0 : 1,
+                ($source->type ?? 'mp4') === 'embed' ? 1 : 0,
+                (int) $source->failure_count,
+                $this->qualityRank($source->quality) * -1,
+            ])
             ->take(1)
             ->values();
 
@@ -683,16 +689,22 @@ class AnimeController extends Controller
                 return ['status' => 'ready'];
             }
 
-            $service = app(AnilistVideoSourceService::class);
+            if (! $anime->anilist_id) {
+                return ['status' => 'error', 'error' => 'This anime has no AniList ID for Anivexa source lookup'];
+            }
+
+            $service = app(AnivexaVideoSourceService::class);
             $title = $anime->title_english ?: $anime->title;
             $providerLookupStartedAt = microtime(true);
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.started', [
                 'anime_id' => $anime->id,
                 'episode_id' => $episode->id,
-                'has_anilist_id' => (bool) $anime->anilist_id,
+                'provider' => 'Anivexa',
+                'has_anilist_id' => true,
             ]);
-            $result = $service->fetchEpisodeSources(
-                (int) ($anime->anilist_id ?? 0), (int) $episode->number, $title
+            $result = $service->fetchSources(
+                (int) $anime->anilist_id,
+                (int) $episode->number
             );
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.completed', [
                 'anime_id' => $anime->id,
@@ -705,7 +717,11 @@ class AnimeController extends Controller
             ]);
 
             $subSources = collect($result['sources'] ?? [])
-                ->filter(fn ($source) => is_array($source) && strtolower((string) ($source['language'] ?? 'sub')) !== 'dub')
+                ->filter(fn ($source) => is_array($source) && in_array(
+                    strtolower(trim((string) ($source['language'] ?? 'sub'))),
+                    ['sub', 'subbed'],
+                    true
+                ))
                 ->values()
                 ->all();
 
@@ -731,14 +747,23 @@ class AnimeController extends Controller
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_store.started', [
                 'anime_id' => $anime->id,
                 'episode_id' => $episode->id,
-                'source_count' => count($subSources),
+                'candidate_source_count' => count($subSources),
                 'subtitle_count' => is_array($result['subtitles'] ?? null) ? count($result['subtitles']) : 0,
             ]);
-            $this->storeSources($episode, $result);
+            $storedQuality = $this->storeSources($episode, $result);
+            if ($storedQuality === null) {
+                $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_store.empty', [
+                    'anime_id' => $anime->id,
+                    'episode_id' => $episode->id,
+                ]);
+
+                return ['status' => 'error', 'error' => 'Anivexa returned no valid subbed source'];
+            }
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_store.completed', [
                 'anime_id' => $anime->id,
                 'episode_id' => $episode->id,
-                'source_count' => count($subSources),
+                'source_count' => 1,
+                'quality' => $storedQuality,
             ]);
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.completed', [
                 'anime_id' => $anime->id,
@@ -799,9 +824,9 @@ class AnimeController extends Controller
         ] + $context);
     }
 
-    private function storeSources($episode, array $result): void
+    private function storeSources($episode, array $result): ?string
     {
-        app(EpisodeSourceStoreService::class)->store($episode, $result, false);
+        return app(EpisodeSourceStoreService::class)->storeSingle($episode, $result, true);
     }
 
     // ─── API-like Actions (for AJAX) ────────────────────────────────────────────

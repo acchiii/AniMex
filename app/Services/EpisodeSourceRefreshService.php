@@ -46,17 +46,18 @@ class EpisodeSourceRefreshService
         }
 
         try {
-            $result = app(AnilistVideoSourceService::class)->fetchEpisodeSources(
+            $result = app(AnivexaVideoSourceService::class)->fetchSources(
                 (int) $anime->anilist_id,
-                (int) $episode->number,
-                $anime->title_english ?: $anime->title
+                (int) $episode->number
             );
 
             if (! empty($result['error']) || empty($result['sources'])) {
                 return false;
             }
 
-            app(EpisodeSourceStoreService::class)->store($episode, $result, true);
+            if (app(EpisodeSourceStoreService::class)->storeSingle($episode, $result, true) === null) {
+                return false;
+            }
 
             return true;
         } catch (Throwable $e) {
@@ -108,10 +109,9 @@ class EpisodeSourceRefreshService
         }
 
         try {
-            $result = app(AnilistVideoSourceService::class)->fetchEpisodeSources(
+            $result = app(AnivexaVideoSourceService::class)->fetchSources(
                 (int) $anime->anilist_id,
                 (int) $episode->number,
-                $anime->title_english ?: $anime->title,
                 true
             );
 

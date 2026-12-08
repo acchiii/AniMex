@@ -448,6 +448,10 @@ class AnivexaVideoSourceService
         $candidates = [];
         foreach ($providers as $provider) {
             foreach ($provider['episodes'] as $episode) {
+                if (strtolower((string) ($episode['audio'] ?? 'sub')) !== 'sub') {
+                    continue;
+                }
+
                 $number = (int) ($episode['number'] ?? 0);
                 if ($number <= 0) {
                     continue;
