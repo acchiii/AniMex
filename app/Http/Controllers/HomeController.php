@@ -55,6 +55,13 @@ class HomeController extends Controller
             ->get()
         );
 
+        $ongoing = $this->rememberSafely('homepage_ongoing_anime', 3600, fn () => Anime::ongoing()
+            ->with('genres')
+            ->latest()
+            ->limit(12)
+            ->get()
+        );
+
         $genreSections = $this->rememberSafely('genre_sections_v2', 3600, fn () => collect([
             ['name' => 'Action', 'slug' => 'action'],
             ['name' => 'Romance', 'slug' => 'romance'],
@@ -91,6 +98,7 @@ class HomeController extends Controller
         $trending = $trending ?? collect();
         $topRated = $topRated ?? collect();
         $newEpisodes = $newEpisodes ?? collect();
+        $ongoing = $ongoing ?? collect();
         $genreSections = $genreSections ?? [];
         $upcoming = $upcoming ?? collect();
         $genres = $genres ?? collect();
@@ -109,7 +117,7 @@ class HomeController extends Controller
 
         return view('home', compact(
             'heroAnime', 'trending', 'continueWatching', 'topRated',
-            'newEpisodes', 'genreSections', 'upcoming', 'genres', 'ads', 'heroJson',
+            'newEpisodes', 'ongoing', 'genreSections', 'upcoming', 'genres', 'ads', 'heroJson',
             'homeErrors'
         ));
     }

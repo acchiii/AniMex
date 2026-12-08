@@ -115,6 +115,35 @@
     </section>
     @endif
 
+    @if($ongoing->isNotEmpty())
+    <section>
+        <div class="flex items-center justify-between mb-5">
+            <h2 class="text-xl font-semibold text-gray-900 dark:text-white">Ongoing</h2>
+            <a href="{{ route('anime.index', ['status' => 'ongoing']) }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">
+                <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" role="img" aria-label="Next">
+                    <path d="M9 5l7 7-7 7"/>
+                </svg>
+            </a>
+        </div>
+        <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
+            @foreach($ongoing as $anime)
+                <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
+                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                        @if($anime->cover_image)
+                            <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                        @else
+                            <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
+                        @endif
+                        <div class="absolute inset-x-0 bottom-0 bg-gradient-to-t from-black via-black/70 to-transparent p-3 pt-12">
+                            <h3 class="text-sm font-medium text-white truncate">{{ $anime->title_english ?? $anime->title }}</h3>
+                        </div>
+                    </div>
+                </a>
+            @endforeach
+        </div>
+    </section>
+    @endif
+
     @if($genreSections)
     @foreach($genreSections as $section)
         @if(!empty($section['anime']) && $section['anime']->isNotEmpty())

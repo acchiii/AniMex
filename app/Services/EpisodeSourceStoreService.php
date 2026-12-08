@@ -6,6 +6,8 @@ use App\Models\Episode;
 use App\Models\EpisodeSource;
 use App\Models\Subtitle;
 use Illuminate\Support\Facades\DB;
+use Illuminate\Support\Facades\Log;
+use Throwable;
 
 class EpisodeSourceStoreService
 {
@@ -73,29 +75,50 @@ class EpisodeSourceStoreService
         }
         $selected = $selected ?? $sources[0];
 
-        DB::transaction(function () use ($episode, $selected, $result): void {
-            EpisodeSource::create([
-                'episode_id' => $episode->id,
-                'video_server_id' => null,
-                'label' => $selected['label'],
-                'quality' => $selected['quality'],
-                'url' => $selected['url'],
-                'headers' => $selected['headers'],
-                'metadata' => $selected['metadata'],
-                'provider' => $selected['provider'],
-                'expires_at' => now()->addHours(6),
-                'is_active' => $selected['is_active'],
-                'sort_order' => 0,
-                'type' => $selected['type'],
-                'language' => $selected['language'],
-            ]);
+        $stage = 'subtitle_lookup';
+        $transactionLevel = DB::transactionLevel();
 
-            if (! $episode->subtitles()->exists()) {
-                foreach ($this->normalizeSubtitles($result['subtitles'] ?? []) as $subtitle) {
-                    Subtitle::create(['episode_id' => $episode->id] + $subtitle);
+        try {
+            DB::transaction(function () use ($episode, $selected, $result, &$stage): void {
+                $hasSubtitles = $episode->subtitles()->exists();
+                $stage = 'source_insert';
+
+                EpisodeSource::create([
+                    'episode_id' => $episode->id,
+                    'video_server_id' => null,
+                    'label' => $selected['label'],
+                    'quality' => $selected['quality'],
+                    'url' => $selected['url'],
+                    'headers' => $selected['headers'],
+                    'metadata' => $selected['metadata'],
+                    'provider' => $selected['provider'],
+                    'expires_at' => now()->addHours(6),
+                    'is_active' => $selected['is_active'],
+                    'sort_order' => 0,
+                    'type' => $selected['type'],
+                    'language' => $selected['language'],
+                ]);
+
+                if (! $hasSubtitles) {
+                    $stage = 'subtitle_insert';
+                    foreach ($this->normalizeSubtitles($result['subtitles'] ?? []) as $subtitle) {
+                        Subtitle::create(['episode_id' => $episode->id] + $subtitle);
+                    }
                 }
+            });
+        } catch (Throwable $e) {
+            if (config('app.debug')) {
+                Log::warning('Episode source persistence trace', [
+                    'episode_id' => $episode->id,
+                    'stage' => $stage,
+                    'transaction_level_before' => $transactionLevel,
+                    'exception' => $e::class,
+                    'sql_state' => $e->getCode(),
+                ]);
             }
-        });
+
+            throw $e;
+        }
 
         return (string) $selected['quality'];
     }
