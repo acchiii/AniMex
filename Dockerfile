@@ -60,6 +60,9 @@ RUN { \
 # Apache vhost: document root = public/, Laravel front controller fallback
 COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
 
+RUN echo 'DocumentRoot /var/www/html/public' > /etc/apache2/conf-available/docroot.conf \
+    && a2enconf docroot
+
 WORKDIR /var/www/html
 
 # Install PHP dependencies first for better layer caching
