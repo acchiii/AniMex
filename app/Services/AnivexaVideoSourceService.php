@@ -12,17 +12,15 @@ use Throwable;
 
 class AnivexaVideoSourceService
 {
-    private const REQUEST_TIMEOUT = 12;
+    private const REQUEST_TIMEOUT = 8;
 
-    private const EPISODE_TIMEOUT = 30;
+    private const EPISODE_TIMEOUT = 12;
 
     private const EPISODE_CACHE_SECONDS = 600;
 
     private const WATCH_CACHE_SECONDS = 60;
 
-    private const PROVIDER_HEALTH_SECONDS = 900;
-
-    private const MAX_STREAM_CANDIDATES = 4;
+    private const MAX_STREAM_CANDIDATES = 12;
 
     private const DEFAULT_PROVIDERS = [
         'anihq', 'reanime', 'anikoto', 'animegg', 'animenosub', 'anizone',
@@ -123,13 +121,26 @@ class AnivexaVideoSourceService
             return ['sources' => [], 'error' => 'Anivexa base URL is not configured'];
         }
 
-        $candidates = \array_slice(
-            $this->episodeCandidates($anilistId, $fresh)[$episodeNumber] ?? [],
+        $candidateMap = $this->episodeCandidates($anilistId, $fresh);
+        $candidates = array_slice(
+            $candidateMap[$episodeNumber] ?? [],
             0,
             self::MAX_STREAM_CANDIDATES
         );
+        if ($candidates === [] && ! $fresh && $this->lastError === null) {
+            $candidateMap = $this->episodeCandidates($anilistId, true);
+            $candidates = array_slice(
+                $candidateMap[$episodeNumber] ?? [],
+                0,
+                self::MAX_STREAM_CANDIDATES
+            );
+        }
+
         if (empty($candidates)) {
-            return ['sources' => [], 'error' => "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}"];
+            return [
+                'sources' => [],
+                'error' => $this->lastError ?: "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}",
+            ];
         }
 
         $sources = [];
@@ -232,7 +243,6 @@ class AnivexaVideoSourceService
                     $provider = (string) $candidate['provider'];
                     $result = $this->parseWatchResponse($response, $provider);
                     if (! empty($result['sources'])) {
-                        $this->markProviderSuccess($provider);
                         $added = $this->mergeWatchResult($result, $sources, $subtitles);
                         if ($added > 0) {
                             $providers[] = $provider;
@@ -244,7 +254,6 @@ class AnivexaVideoSourceService
                         continue;
                     }
 
-                    $this->markProviderFailure($provider);
                     $errors[] = $result['error'] ?? 'No sources';
                 }
 
@@ -327,7 +336,7 @@ class AnivexaVideoSourceService
 
     private function episodeIndex(int $anilistId, bool $fresh = false): array
     {
-        $providers = $this->activeProviders();
+        $providers = $this->providers;
         $cacheKey = 'anivexa:episodes:'.md5($this->baseUrl.'|'.implode(',', $providers).'|'.$anilistId);
         if (! $fresh) {
             $cached = $this->cacheGet($cacheKey);
@@ -386,15 +395,12 @@ class AnivexaVideoSourceService
                 $block = Arr::get($data, $provider, []);
                 if (! is_array($block) || isset($block['error'])) {
                     $errors[] = (string) (is_array($block) ? Arr::get($block, 'error') : null) ?: "{$provider}: unavailable";
-                    $this->markProviderFailure($provider);
 
                     continue;
                 }
 
                 $lists = Arr::get($block, 'episodes', []);
                 if (! is_array($lists)) {
-                    $this->markProviderFailure($provider);
-
                     continue;
                 }
 
@@ -432,12 +438,9 @@ class AnivexaVideoSourceService
                 }
 
                 if (empty($episodes)) {
-                    $this->markProviderFailure($provider);
-
                     continue;
                 }
 
-                $this->markProviderSuccess($provider);
                 $result['providers'][] = [
                     'provider' => $provider,
                     'meta' => Arr::get($block, 'meta', []),
@@ -486,6 +489,8 @@ class AnivexaVideoSourceService
     {
         $index = $this->episodeIndex($anilistId, $fresh);
         if (! empty($index['error'])) {
+            $this->lastError = (string) $index['error'];
+
             return [];
         }
 
@@ -540,11 +545,6 @@ class AnivexaVideoSourceService
             if (! $fresh) {
                 $cached = $this->cacheGet($cacheKey);
                 if (is_array($cached)) {
-                    if (empty($cached['sources'])) {
-                        $this->markProviderFailure($provider);
-                    } else {
-                        $this->markProviderSuccess($provider);
-                    }
                     $results[$index] = $cached;
 
                     continue;
@@ -567,18 +567,20 @@ class AnivexaVideoSourceService
             $watchUrls[$index] = $request['url'];
         }
         $responses = $this->poolGet($watchUrls, self::REQUEST_TIMEOUT, 'watch');
-        $hasValidResponse = false;
-        foreach (array_keys($requests) as $index) {
+        $retryUrls = [];
+        foreach ($requests as $index => $request) {
             $response = $responses[(string) $index] ?? null;
-            if ($this->isOk($response) && is_array($response->json())) {
-                $hasValidResponse = true;
-
-                break;
+            if (! $this->isOk($response) || ! is_array($response->json())) {
+                $retryUrls[$index] = $request['url'];
             }
         }
-        if (! $hasValidResponse) {
+
+        if ($retryUrls !== []) {
             usleep(250000);
-            $responses = $this->poolGet($watchUrls, self::REQUEST_TIMEOUT, 'watch retry');
+            $responses = array_replace(
+                $responses,
+                $this->poolGet($retryUrls, self::REQUEST_TIMEOUT, 'watch retry')
+            );
         }
 
         foreach ($requests as $index => $request) {
@@ -588,12 +590,6 @@ class AnivexaVideoSourceService
                 $result,
                 empty($result['sources']) ? 15 : self::WATCH_CACHE_SECONDS
             );
-
-            if (empty($result['sources'])) {
-                $this->markProviderFailure($request['provider']);
-            } else {
-                $this->markProviderSuccess($request['provider']);
-            }
 
             $results[$index] = $result;
         }
@@ -936,46 +932,6 @@ class AnivexaVideoSourceService
     private function isOk(mixed $response): bool
     {
         return $response instanceof Response && $response->ok();
-    }
-
-    private function activeProviders(): array
-    {
-        $active = [];
-
-        foreach ($this->providers as $provider) {
-            $health = $this->cacheGet('anivexa:health:'.$provider);
-            $failures = is_array($health) ? (int) ($health['failures'] ?? 0) : 0;
-            $until = is_array($health) ? (int) ($health['until'] ?? 0) : 0;
-
-            if ($failures >= 2 && $until > time()) {
-                continue;
-            }
-
-            $active[] = $provider;
-        }
-
-        return $active ?: $this->providers;
-    }
-
-    private function markProviderFailure(string $provider): void
-    {
-        $key = 'anivexa:health:'.$provider;
-        $health = $this->cacheGet($key);
-        $failures = is_array($health) ? (int) ($health['failures'] ?? 0) : 0;
-        $failures++;
-
-        $this->cachePut($key, [
-            'failures' => min($failures, 3),
-            'until' => $failures >= 2 ? time() + self::PROVIDER_HEALTH_SECONDS : 0,
-        ], self::PROVIDER_HEALTH_SECONDS);
-    }
-
-    private function markProviderSuccess(string $provider): void
-    {
-        $this->cachePut('anivexa:health:'.$provider, [
-            'failures' => 0,
-            'until' => 0,
-        ], self::PROVIDER_HEALTH_SECONDS);
     }
 
     private function cacheGet(string $key): mixed
