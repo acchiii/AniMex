@@ -9,7 +9,7 @@
     "test:providers": "node scripts/provider-check.js"
   },
   "dependencies": {
-    "dotenv": "^16.4.5",
+    "dotenv": "^16.6.1",
     "playwright-core": "^1.63.0",
     "wreq-js": "^3.2.0"
   }

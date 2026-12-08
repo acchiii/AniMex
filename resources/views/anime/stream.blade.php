@@ -190,13 +190,21 @@
                 @if($prevEpisode)
                     <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $prevEpisode->number]) }}"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                        ←
+                        {{-- Prev Episode --}}
+                        <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 120 120" width="32" height="32" role="img" aria-label="Sun over hills">
+  <circle cx="60" cy="50" r="22" fill="#f5b700"/>
+  <path d="M0 120 L0 90 Q30 60 60 90 T120 85 L120 120 Z" fill="#2f9e6e"/>
+</svg>
                     </a>
                 @endif
                 @if($nextEpisode)
                     <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) }}"
                         class="px-4 py-2 bg-gray-200 dark:bg-gray-800 hover:bg-gray-300 dark:hover:bg-gray-700 rounded-lg transition text-gray-900 dark:text-white">
-                         →
+                         {{-- Next Episode --}}
+                         <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" width="32" height="32" role="img" aria-label="Sun over hills">
+  <circle cx="16" cy="13" r="6" fill="#f5b700"/>
+  <path d="M0 32V24Q8 16 16 24T32 23V32Z" fill="#2f9e6e"/>
+</svg>
                     </a>
                 @endif
             </div>
