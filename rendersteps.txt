@@ -1,0 +1,456 @@
+AniMex deployment on Render (Laravel Web Service + Neon + Anivexa backend)
+==========================================================================
+
+0) WHY THE CURRENT DEPLOYMENT SHOWS A FILE LIST
+-----------------------------------------------
+AniMex is a Laravel 11 (PHP) application. It needs a PHP runtime to execute
+public/index.php. The "Animex" project was deployed on Render as a STATIC
+SITE, and a Render Static Site only serves raw files -- it never runs PHP.
+That is why opening the URL shows a directory listing with index.php,
+composer.json, etc. instead of the website.
+
+Render has NO native PHP runtime. A Laravel app must run as a WEB SERVICE
+using a Docker image. That is exactly how animexa-server works (it is Node,
+so it could run as a Web Service directly).
+
+Correct architecture:
+
+    Browser
+      -> Render Web Service (Docker: PHP 8.2 + Apache)  <-- THIS project (Animex)
+           -> Neon PostgreSQL (database)
+           -> https://animehell-api.onrender.com (anivexa-server, already works)
+
+Do NOT deploy the Animex repository as a Static Site again.
+
+This repository now contains the files needed for a Docker Web Service:
+    Dockerfile
+    .dockerignore
+    docker/apache-vhost.conf
+    docker/entrypoint.sh
+
+1) PREREQUISITES
+----------------
+- GitHub repo with this code pushed (origin: https://github.com/Acchiii/Animex.git)
+- A Neon PostgreSQL database (already used by the Vercel deployment)
+- The anivexa-server already running at https://animehell-api.onrender.com
+- A Render account (free plan is fine)
+- A fresh APP_KEY (see step 3)
+
+2) FILES THAT MAKE THE DEPLOYMENT WORK
+--------------------------------------
+These files are already added to the repo. Keep them as-is.
+
+----- Dockerfile -----------------------------------------------------------
+# syntax=docker/dockerfile:1
+
+FROM node:20-alpine AS assets
+WORKDIR /app
+COPY package.json package-lock.json ./
+RUN npm ci
+COPY . .
+RUN npm run build
+
+FROM php:8.2-apache
+
+RUN apt-get update && apt-get install -y --no-install-recommends \
+        git unzip libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev \
+        libfreetype6-dev libicu-dev libonig-dev libxml2-dev \
+    && docker-php-ext-configure gd --with-freetype --with-jpeg \
+    && docker-php-ext-install -j"$(nproc)" \
+        pdo pdo_pgsql pgsql mbstring zip gd intl bcmath exif opcache \
+    && a2enmod rewrite headers \
+    && rm -rf /var/lib/apt/lists/*
+
+COPY --from=composer:2 /usr/bin/composer /usr/bin/composer
+
+RUN { \
+        echo 'memory_limit = 256M'; \
+        echo 'upload_max_filesize = 64M'; \
+        echo 'post_max_size = 64M'; \
+        echo 'max_execution_time = 300'; \
+        echo 'opcache.enable = 1'; \
+        echo 'opcache.validate_timestamps = 0'; \
+    } > /usr/local/etc/php/conf.d/zz-animex.ini
+
+COPY docker/apache-vhost.conf /etc/apache2/sites-available/000-default.conf
+
+WORKDIR /var/www/html
+
+COPY composer.json composer.lock ./
+RUN composer install \
+        --no-dev --no-scripts --no-interaction --no-progress \
+        --prefer-dist --optimize-autoloader
+
+COPY . .
+COPY --from=assets /app/public/build ./public/build
+
+RUN mkdir -p \
+        storage/framework/cache/data \
+        storage/framework/sessions \
+        storage/framework/views \
+        storage/logs \
+        bootstrap/cache \
+    && chown -R www-data:www-data storage bootstrap/cache \
+    && chmod -R ug+rwX storage bootstrap/cache
+
+COPY docker/entrypoint.sh /usr/local/bin/entrypoint.sh
+RUN chmod +x /usr/local/bin/entrypoint.sh
+
+EXPOSE 8080
+ENTRYPOINT ["/usr/local/bin/entrypoint.sh"]
+
+----- docker/apache-vhost.conf --------------------------------------------
+<VirtualHost *:80>
+    ServerAdmin webmaster@localhost
+    ServerName _default_
+
+    DocumentRoot /var/www/html/public
+
+    <Directory /var/www/html/public>
+        Options FollowSymLinks
+        AllowOverride All
+        Require all granted
+        DirectoryIndex index.php index.html
+        FallbackResource /index.php
+    </Directory>
+
+    ErrorLog ${APACHE_LOG_DIR}/error.log
+    CustomLog ${APACHE_LOG_DIR}/access.log combined
+</VirtualHost>
+
+----- docker/entrypoint.sh -------------------------------------------------
+#!/bin/sh
+set -e
+
+APP_DIR="/var/www/html"
+PORT="${PORT:-8080}"
+
+echo "==> Starting AniMex on port ${PORT}"
+
+cd "${APP_DIR}"
+
+if [ -f /etc/apache2/ports.conf ]; then
+    sed -E -i "s/^Listen [0-9]+$/Listen ${PORT}/" /etc/apache2/ports.conf
+fi
+
+mkdir -p \
+    storage/framework/cache/data \
+    storage/framework/sessions \
+    storage/framework/views \
+    storage/logs \
+    bootstrap/cache
+
+chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
+chmod -R ug+rwX storage bootstrap/cache 2>/dev/null || true
+
+php artisan package:discover --ansi || true
+php artisan storage:link || true
+
+php artisan config:clear || true
+php artisan config:cache
+php artisan route:cache || true
+php artisan view:cache || true
+
+if [ "${RUN_MIGRATIONS:-true}" = "true" ]; then
+    echo "==> Running migrations"
+    php artisan migrate --force || echo "WARN: migrations failed, continuing startup"
+else
+    echo "==> RUN_MIGRATIONS is not 'true', skipping migrations"
+fi
+
+chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
+
+echo "==> Launching Apache"
+exec apache2-foreground
+
+----- .dockerignore --------------------------------------------------------
+.git
+.gitignore
+.github
+.env
+.env.*
+!.env.example
+node_modules
+node_modules_old
+vendor
+anivexa-server
+database/database.sqlite
+storage/logs/*
+storage/framework/cache/*
+storage/framework/sessions/*
+storage/framework/views/*
+bootstrap/cache/*.php
+npm-debug.log
+yarn-error.log
+.DS_Store
+.idea
+.vscode
+
+3) GENERATE AN APP_KEY
+----------------------
+Run this locally (or copy the value from your current working .env) and keep it
+for the Render environment variables:
+
+    php artisan key:generate --show
+
+It prints a value like: base64:XXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXXX=
+
+Never commit the real key. Put it only in Render's Environment Variables.
+
+4) CREATE THE RENDER WEB SERVICE
+--------------------------------
+1. Delete or ignore the old Render STATIC SITE for Animex (it can never run
+   PHP). Optionally delete it so you do not confuse the two URLs.
+2. Render Dashboard -> New + -> Web Service.
+3. Connect the repository: Acchiii/Animex (branch: main).
+4. Configure:
+      Name:              animex (or any name)
+      Language/Runtime:  Docker          <-- IMPORTANT
+      Region:            closest to your users / Neon region
+      Branch:            main
+      Root Directory:    .               (repository root, leave empty/.)
+      Dockerfile Path:   ./Dockerfile
+      Docker Command:    (leave empty - the image ENTRYPOINT is used)
+      Instance Type:     Free
+      Health Check Path: /up
+      Auto-Deploy:       Yes
+5. Do NOT set a "Build Command" or "Publish Directory" (those are for static
+   sites / native runtimes). Docker handles the build.
+6. Click "Create Web Service". The first build takes several minutes
+   (Node asset build + PHP extensions + Composer).
+
+Note: Render sets the PORT environment variable automatically (default 10000).
+The entrypoint rewrites Apache's Listen directive to ${PORT}, so do not hard
+code port 80 anywhere.
+
+5) ENVIRONMENT VARIABLES (Render -> Web Service -> Environment)
+---------------------------------------------------------------
+Add these (Environment = Production, unless you also want Preview):
+
+Core app:
+    APP_NAME=AniMex
+    APP_ENV=production
+    APP_DEBUG=false
+    APP_URL=https://<your-animex-service>.onrender.com
+    APP_KEY=base64:<the key from step 3>
+    LOG_CHANNEL=stderr
+    LOG_LEVEL=warning
+
+Database (Neon PostgreSQL - copy from Neon dashboard):
+    DB_CONNECTION=pgsql
+    DB_HOST=<your-neon-host>            (e.g. ep-xxx-pooler.c-7.us-east-1.aws.neon.tech)
+    DB_PORT=5432
+    DB_DATABASE=neondb
+    DB_USERNAME=<your-neon-user>
+    DB_PASSWORD=<your-neon-password>
+    DB_SSLMODE=require
+    DB_SCHEMA=public
+
+Cache / session / queue:
+    CACHE_STORE=database     (uses the existing cache table migration)
+    SESSION_DRIVER=cookie    (there is NO sessions table; do not use "database")
+    QUEUE_CONNECTION=sync
+    FILESYSTEM_DISK=local
+
+Anivexa backend (already deployed - verify it responds first):
+    ANIVEXA_BASE_URL=https://animehell-api.onrender.com
+    ANIVEXA_PROVIDERS=anihq,reanime,anikoto,animegg,animenosub,anizone,aniwaves,pahenime,kaa,animedunya,animeonsen,anipm
+    ANIPUB_BASE_URL=https://anipub.xyz
+
+Cron protection (used by /internal/cron/check-new-episodes):
+    CRON_SECRET=<long random string>
+
+Optional (only if you use these features):
+    RECAPTCHA_ENABLED=false
+    RECAPTCHA_VERSION=v3
+    RECAPTCHA_SITE_KEY=<key>
+    RECAPTCHA_SECRET_KEY=<key>
+    OPENSUBTITLES_API_KEY=<key>
+    JIMAKU_API_KEY=<key>
+    VERCEL_BLOB_TOKEN=<token>
+    VERCEL_BLOB_BASE_URL=https://blob.vercel-storage.com
+    MONETAG_ZONE_ID=12387585
+    MONETAG_SW_ENABLED=false
+    MONETAG_DIRECT_LINK_ZONE_ID=12387585
+    MONETAG_DIRECT_LINK_URL=https://uplcm.com/4/12387585
+    MONETAG_VIGNETTE_ZONE_ID=12388649
+    MONETAG_VIGNETTE_SCRIPT_URL=https://n6wxm.com/vignette.min.js
+
+After adding/changing variables, Render redeploys automatically.
+
+6) FIRST DEPLOY / MIGRATIONS
+----------------------------
+The container entrypoint runs automatically on every boot:
+  - rewrites Apache to listen on $PORT
+  - creates the public/storage symlink
+  - builds config/route/view caches from the runtime environment
+  - runs: php artisan migrate --force
+
+So the database tables are created on the first successful boot. Watch the
+deploy logs for "==> Running migrations" and then "==> Launching Apache".
+
+If you prefer to control migrations manually, set:
+    RUN_MIGRATIONS=false
+and run migrations once from the Render Shell:
+    php artisan migrate --force
+
+7) CRON / SCHEDULED TASKS
+-------------------------
+routes/console.php schedules:
+    animex:check-new-episodes --limit=50   (hourly)
+
+The Vercel setup used Vercel Cron. On Render's free plan, use an external
+pinger (e.g. cron-job.org) that calls the protected internal route hourly:
+
+    URL:    https://<your-animex-service>.onrender.com/internal/cron/check-new-episodes?limit=30
+    Method: GET
+    Header: X-Cron-Secret: <the CRON_SECRET you set above>
+    Schedule: every hour
+
+You can also test it manually:
+    curl -H "X-Cron-Secret: <CRON_SECRET>" \
+      "https://<your-animex-service>.onrender.com/internal/cron/check-new-episodes?limit=5"
+
+Alternative: run the scheduler inside the container by adding
+`php artisan schedule:work &` before `exec apache2-foreground` in
+docker/entrypoint.sh. This is less reliable on the free plan because the
+service spins down when idle.
+
+8) VERIFY THE DEPLOYMENT
+------------------------
+Replace <frontend> with your Render service URL.
+
+    # Laravel health endpoint (should return "OK")
+    curl -i https://<frontend>/up
+
+    # Database + cache check (should be HTTP 200)
+    curl https://<frontend>/health/db
+
+    # Backend (anivexa) is reachable
+    curl -i https://animehell-api.onrender.com/
+
+Then in a browser:
+  - Homepage loads with CSS/JS. In DevTools > Network, /build/assets/*.css and
+    *.js must return 200 (not 404, and NOT a directory listing).
+  - Open /anime, a title page, and a watch page. Video sources should load.
+  - Images resolve (they are served from /storage/... via storage:link).
+  - Register/login works (cookie sessions).
+  - Admin dashboard loads at /admin.
+  - Download episode returns a link (only if VERCEL_BLOB_TOKEN is set).
+  - Render logs show no repeated 500s.
+
+9) FREE PLAN LIMITS AND WARNINGS
+--------------------------------
+- Free Web Services spin down after ~15 minutes of inactivity. The next visit
+  has a cold start (tens of seconds). The external cron pinger also helps keep
+  it warm.
+- Free instances have 512 MB RAM. The Docker image sets PHP memory_limit=256M.
+  If you see OOM restarts, reduce concurrency or upgrade.
+- Free plan includes 100 GB/month of bandwidth. AniMex proxies HLS/video
+  segments through Laravel, and video is by far the largest consumer. If you
+  hit the limit:
+      * serve video directly from the provider/CDN URL when possible, or
+      * move video proxying off Render, or
+      * upgrade the instance/plan.
+- The filesystem is EPHEMERAL. Anything written to storage/app/public at
+  runtime (new covers, subtitles, downloads) is lost on redeploy or restart.
+  Files committed to the repo (storage/app/public/...) are present after each
+  build. For persistent uploads, attach a Render Disk (paid) or use S3/Blob,
+  and point FILESYSTEM_DISK / VERCEL_BLOB at it.
+- Free PostgreSQL on Render expires; this setup deliberately keeps using your
+  existing Neon database instead.
+
+10) TROUBLESHOOTING
+-------------------
+Symptom: URL still shows a list of files (index.php, composer.json...).
+  Cause:  The service is a Static Site, not a Docker Web Service.
+  Fix:    Create a new Web Service with Runtime = Docker (step 4) and delete
+          the static site.
+
+Symptom: 500 error on every page.
+  Cause:  Missing/invalid APP_KEY, wrong DB credentials, or unbaked caches.
+  Fix:    Check Render logs. Confirm APP_KEY is set (base64:...). Confirm the
+          Neon DB_* values and DB_SSLMODE=require. Redeploy after changes.
+
+Symptom: /health/db returns 500 with a database error.
+  Fix:    Re-check DB_HOST/DB_DATABASE/DB_USERNAME/DB_PASSWORD. Neon requires
+          SSL; keep DB_SSLMODE=require. Use the pooled host from Neon.
+
+Symptom: CSS/JS 404 or page unstyled.
+  Fix:    The Vite build did not reach public/build. Check the Docker build
+          logs for the "npm run build" stage. Confirm public/build/assets
+          exists in the running container.
+
+Symptom: Images return 404 (/storage/...).
+  Fix:    The storage symlink is missing. It is created on boot by
+          `php artisan storage:link`. Check logs for that command, or run it
+          from the Render Shell.
+
+Symptom: "Could not find video sources" / empty sources.
+  Fix:    Confirm ANIVEXA_BASE_URL=https://animehell-api.onrender.com is
+          correct and the backend responds. The backend may be cold-starting;
+          retry. Also confirm ANIVEXA_PROVIDERS matches the backend.
+
+Symptom: Logged-out on every request / sessions not sticking.
+  Fix:    Keep SESSION_DRIVER=cookie. Do NOT set "database" unless a sessions
+          table migration exists (it does not in this repo).
+
+Symptom: Build fails at "docker-php-ext-install".
+  Fix:    Make sure the apt packages are installed (the Dockerfile handles
+          this). Rebuild without cache if a transient apt failure occurred.
+
+Symptom: Container starts then exits (unhealthy).
+  Fix:    Read the deploy logs. `set -e` in the entrypoint will stop on a hard
+          failure such as `php artisan config:cache` without APP_KEY. Set the
+          missing environment variable and redeploy.
+
+11) CLEANUP CHECKLIST
+---------------------
+[ ] Old Render Static Site for Animex deleted (or clearly unused).
+[ ] New Render Web Service uses Runtime = Docker, Health Check = /up.
+[ ] APP_KEY, APP_URL, DB_* and ANIVEXA_BASE_URL set correctly.
+[ ] /up returns OK and /health/db returns 200.
+[ ] Homepage styled, watch pages play, images load.
+[ ] Hourly cron pinger configured with X-Cron-Secret.
+[ ] Old Vercel project paused/removed to stop the traffic charges.
+
+12) OPTIONAL: render.yaml (Infrastructure as Code)
+--------------------------------------------------
+If you prefer to define the service in the repo instead of the dashboard,
+add a render.yaml at the repo root. Example:
+
+    services:
+      - type: web
+        name: animex
+        runtime: docker
+        plan: free
+        dockerfilePath: ./Dockerfile
+        healthCheckPath: /up
+        autoDeploy: true
+        envVars:
+          - key: APP_ENV
+            value: production
+          - key: APP_DEBUG
+            value: "false"
+          - key: APP_KEY
+            sync: false            # set manually in dashboard
+          - key: DB_CONNECTION
+            value: pgsql
+          - key: DB_HOST
+            sync: false
+          - key: DB_DATABASE
+            sync: false
+          - key: DB_USERNAME
+            sync: false
+          - key: DB_PASSWORD
+            sync: false
+          - key: DB_SSLMODE
+            value: require
+          - key: CACHE_STORE
+            value: database
+          - key: SESSION_DRIVER
+            value: cookie
+          - key: ANIVEXA_BASE_URL
+            value: https://animehell-api.onrender.com
+
+Do not commit secrets. Use dashboard environment variables (sync: false).
