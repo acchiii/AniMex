@@ -661,12 +661,13 @@ class AnimeController extends Controller
 
     public function genre(string $slug)
     {
-        $genre = Genre::where('slug', $slug)->firstOrFail();
+        $slug = Str::lower($slug);
+        $genre = Genre::whereRaw('LOWER(slug) = ?', [$slug])->firstOrFail();
 
         $anime = Anime::whereHas('genres', function ($q) use ($genre) {
             $q->where('genres.id', $genre->id);
         })
-            ->orderBy('rating', 'desc')
+            ->orderByDesc('score')
             ->paginate(24);
 
         return view('anime.genre', compact('genre', 'anime'));
@@ -674,7 +675,8 @@ class AnimeController extends Controller
 
     public function studio(string $slug)
     {
-        $studio = Studio::where('slug', $slug)->firstOrFail();
+        $slug = Str::lower($slug);
+        $studio = Studio::whereRaw('LOWER(slug) = ?', [$slug])->firstOrFail();
 
         $anime = $studio->anime()
             ->orderBy('year', 'desc')

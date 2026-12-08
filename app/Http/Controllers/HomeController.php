@@ -55,11 +55,13 @@ class HomeController extends Controller
             ->get()
         );
 
-        $genreSections = $this->rememberSafely('genre_sections', 3600, fn () => [
-            'Action' => Anime::byGenre('action')->with('genres')->latest()->limit(12)->get(),
-            'Romance' => Anime::byGenre('romance')->with('genres')->latest()->limit(12)->get(),
-            'Fantasy' => Anime::byGenre('fantasy')->with('genres')->latest()->limit(12)->get(),
-        ]);
+        $genreSections = $this->rememberSafely('genre_sections_v2', 3600, fn () => collect([
+            ['name' => 'Action', 'slug' => 'action'],
+            ['name' => 'Romance', 'slug' => 'romance'],
+            ['name' => 'Fantasy', 'slug' => 'fantasy'],
+        ])->map(fn ($section) => $section + [
+            'anime' => Anime::byGenre($section['slug'])->with('genres')->latest()->limit(12)->get(),
+        ])->filter(fn ($section) => $section['anime']->isNotEmpty())->values()->all());
 
         $upcoming = $this->rememberSafely('upcoming_anime', 3600, fn () => Anime::where('status', 'upcoming')->with('genres')->orderBy('aired_from')->limit(10)->get()
         );

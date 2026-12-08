@@ -110,15 +110,15 @@
     @endif
 
     @if($genreSections)
-    @foreach($genreSections as $genreName => $genreAnime)
-        @if($genreAnime->isNotEmpty())
+    @foreach($genreSections as $section)
+        @if(!empty($section['anime']) && $section['anime']->isNotEmpty())
         <section>
             <div class="flex items-center justify-between mb-5">
-                <h2 class="text-xl font-semibold text-gray-900 dark:text-white">{{ $genreName }}</h2>
-                <a href="{{ route('anime.genre', $genreName) }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">View All &rarr;</a>
+                <h2 class="text-xl font-semibold text-gray-900 dark:text-white">{{ $section['name'] }}</h2>
+                <a href="{{ route('anime.genre', $section['slug']) }}" class="text-sm font-medium text-purple-600 dark:text-purple-400 hover:text-purple-700 dark:hover:text-purple-300 transition">View All &rarr;</a>
             </div>
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
-                @foreach($genreAnime as $anime)
+                @foreach($section['anime'] as $anime)
                     <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
                         <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
                             @if($anime->cover_image)
