@@ -134,15 +134,19 @@ class EpisodeSourceStoreService
                 }
             });
         } catch (Throwable $e) {
-            if (config('app.debug')) {
-                Log::warning('Episode source persistence trace', [
-                    'episode_id' => $episode->id,
-                    'stage' => $stage,
-                    'transaction_level_before' => $transactionLevel,
-                    'exception' => $e::class,
-                    'sql_state' => $e->getCode(),
-                ]);
-            }
+            $previous = $e->getPrevious();
+            $errorInfo = $previous instanceof \PDOException ? $previous->errorInfo : null;
+
+            Log::warning('Episode source persistence failed', [
+                'episode_id' => $episode->id,
+                'stage' => $stage,
+                'transaction_level_before' => $transactionLevel,
+                'transaction_level_after_rollback' => DB::transactionLevel(),
+                'exception' => $e::class,
+                'sql_state' => $errorInfo[0] ?? $e->getCode(),
+                'driver_code' => $errorInfo[1] ?? null,
+                'previous_exception' => $previous ? $previous::class : null,
+            ]);
 
             throw $e;
         }

@@ -98,10 +98,14 @@ class AdminAniAPIController extends Controller
                 continue;
             }
 
-            if ($store->storeOne($episode, $result) !== null) {
-                $imported++;
-            } else {
-                $errors[] = "Ep {$episode->number}: No playable source";
+            try {
+                if ($store->storeOne($episode, $result) !== null) {
+                    $imported++;
+                } else {
+                    $errors[] = "Ep {$episode->number}: No playable source";
+                }
+            } catch (\Throwable) {
+                $errors[] = "Ep {$episode->number}: Source save failed; check application logs";
             }
         }
 
