@@ -136,15 +136,42 @@ class AnimeController extends Controller
             ->where('number', $episodeNumber)
             ->firstOrFail();
 
-        $episode->load(['sources' => function ($q) {
-            $q->usable()
-                ->where('language', 'sub')
-                ->orderBy('failure_count')
-                ->orderByDesc('quality')
-                ->limit(1);
-        }, 'subtitles']);
+        $sourceTraceId = $this->sourceTraceId();
+        $sourceLookupStartedAt = microtime(true);
+        $this->traceSourceRetrieval($sourceTraceId, 'stream.database_lookup.started', [
+            'anime_id' => $anime->id,
+            'episode_id' => $episode->id,
+            'episode_number' => $episodeNumber,
+        ]);
+
+        try {
+            $episode->load(['sources' => function ($q) {
+                $q->usable()
+                    ->where('language', 'sub')
+                    ->orderBy('failure_count')
+                    ->orderByDesc('quality')
+                    ->limit(1);
+            }, 'subtitles']);
+        } catch (Throwable $e) {
+            $this->traceSourceRetrieval($sourceTraceId, 'stream.database_lookup.failed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'exception' => get_class($e),
+                'code' => (string) $e->getCode(),
+            ]);
+
+            throw $e;
+        }
 
         $sourcesPending = $episode->sources->isEmpty();
+        $this->traceSourceRetrieval($sourceTraceId, 'stream.database_lookup.completed', [
+            'anime_id' => $anime->id,
+            'episode_id' => $episode->id,
+            'usable_source_count' => $episode->sources->count(),
+            'subtitle_count' => $episode->subtitles->count(),
+            'sources_pending' => $sourcesPending,
+            'duration_ms' => (int) round((microtime(true) - $sourceLookupStartedAt) * 1000),
+        ]);
 
         // All episodes for the episode list
         $episodes = $anime->episodes()->orderBy('number')->get(['id', 'anime_id', 'number', 'title', 'is_filler']);
@@ -179,16 +206,72 @@ class AnimeController extends Controller
     {
         abort_if($episode->anime_id !== $anime->id, 404);
 
-        $this->refreshExpiredSourcesIfNeeded($anime, $episode, (int) $request->query('expired', 0));
+        $sourceTraceId = $this->sourceTraceId();
+        $requestStartedAt = microtime(true);
+        $expiredSourceId = (int) $request->query('expired', 0);
+        $this->traceSourceRetrieval($sourceTraceId, 'sources.request.started', [
+            'anime_id' => $anime->id,
+            'episode_id' => $episode->id,
+            'episode_number' => (int) $episode->number,
+            'expired_source_id' => $expiredSourceId,
+        ]);
 
-        $status = $this->fetchSourcesOnTheFly($anime, $episode);
-        if (($status['status'] ?? '') !== 'ready') {
-            return response()->json($status);
+        try {
+            $refreshStartedAt = microtime(true);
+            $this->refreshExpiredSourcesIfNeeded($anime, $episode, $expiredSourceId);
+            $this->traceSourceRetrieval($sourceTraceId, 'sources.expired_refresh.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'duration_ms' => (int) round((microtime(true) - $refreshStartedAt) * 1000),
+            ]);
+
+            $status = $this->fetchSourcesOnTheFly($anime, $episode, $sourceTraceId);
+            $this->traceSourceRetrieval($sourceTraceId, 'sources.resolution.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'status' => $status['status'] ?? 'unknown',
+            ]);
+            if (($status['status'] ?? '') !== 'ready') {
+                $this->traceSourceRetrieval($sourceTraceId, 'sources.response.completed', [
+                    'anime_id' => $anime->id,
+                    'episode_id' => $episode->id,
+                    'status' => $status['status'] ?? 'unknown',
+                    'duration_ms' => (int) round((microtime(true) - $requestStartedAt) * 1000),
+                ]);
+
+                return response()->json($status);
+            }
+
+            $subtitleRefreshStartedAt = microtime(true);
+            $this->refreshSubtitles($anime, $episode, (int) $episode->number);
+            $this->traceSourceRetrieval($sourceTraceId, 'sources.subtitle_refresh.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'duration_ms' => (int) round((microtime(true) - $subtitleRefreshStartedAt) * 1000),
+            ]);
+
+            $payload = $this->buildSourcesPayload($anime, $episode);
+            $this->traceSourceRetrieval($sourceTraceId, 'sources.response.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'status' => $payload['status'],
+                'source_count' => count($payload['sources']),
+                'subtitle_count' => count($payload['subtitles']),
+                'duration_ms' => (int) round((microtime(true) - $requestStartedAt) * 1000),
+            ]);
+
+            return response()->json($payload);
+        } catch (Throwable $e) {
+            $this->traceSourceRetrieval($sourceTraceId, 'sources.request.failed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'exception' => get_class($e),
+                'code' => (string) $e->getCode(),
+                'duration_ms' => (int) round((microtime(true) - $requestStartedAt) * 1000),
+            ]);
+
+            throw $e;
         }
-
-        $this->refreshSubtitles($anime, $episode, (int) $episode->number);
-
-        return response()->json($this->buildSourcesPayload($anime, $episode));
     }
 
     public function monetagPostback(Request $request)
@@ -543,31 +626,83 @@ class AnimeController extends Controller
         };
     }
 
-    private function fetchSourcesOnTheFly($anime, $episode): array
+    private function fetchSourcesOnTheFly(Anime $anime, Episode $episode, ?string $traceId = null): array
     {
         $lock = null;
+        $fetchStartedAt = microtime(true);
+        $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.started', [
+            'anime_id' => $anime->id,
+            'episode_id' => $episode->id,
+        ]);
+
         try {
             $lock = Cache::lock("sources:fetch:{$episode->id}", 60);
             if (! $lock->get()) {
+                $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.lock_busy', [
+                    'anime_id' => $anime->id,
+                    'episode_id' => $episode->id,
+                ]);
+
                 return ['status' => 'pending'];
             }
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.lock_acquired', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+            ]);
         } catch (Throwable $e) {
             $lock = null;
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.lock_unavailable', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'exception' => get_class($e),
+                'code' => (string) $e->getCode(),
+            ]);
             $this->safeLog('warning', 'Source fetch lock unavailable; continuing without lock', [
                 'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
             ]);
         }
 
         try {
-            if ($episode->sources()->usable()->where('language', 'sub')->exists()) {
+            $databaseLookupStartedAt = microtime(true);
+            $hasUsableSource = $episode->sources()->usable()->where('language', 'sub')->exists();
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_lookup.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_found' => $hasUsableSource,
+                'duration_ms' => (int) round((microtime(true) - $databaseLookupStartedAt) * 1000),
+            ]);
+
+            if ($hasUsableSource) {
+                $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.completed', [
+                    'anime_id' => $anime->id,
+                    'episode_id' => $episode->id,
+                    'source_path' => 'database',
+                    'duration_ms' => (int) round((microtime(true) - $fetchStartedAt) * 1000),
+                ]);
+
                 return ['status' => 'ready'];
             }
 
             $service = app(AnilistVideoSourceService::class);
             $title = $anime->title_english ?: $anime->title;
+            $providerLookupStartedAt = microtime(true);
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.started', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'has_anilist_id' => (bool) $anime->anilist_id,
+            ]);
             $result = $service->fetchEpisodeSources(
                 (int) ($anime->anilist_id ?? 0), (int) $episode->number, $title
             );
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'provider' => (string) ($result['provider'] ?? 'unknown'),
+                'source_count' => is_array($result['sources'] ?? null) ? count($result['sources']) : 0,
+                'subtitle_count' => is_array($result['subtitles'] ?? null) ? count($result['subtitles']) : 0,
+                'has_error' => ! empty($result['error']),
+                'duration_ms' => (int) round((microtime(true) - $providerLookupStartedAt) * 1000),
+            ]);
 
             $subSources = collect($result['sources'] ?? [])
                 ->filter(fn ($source) => is_array($source) && strtolower((string) ($source['language'] ?? 'sub')) !== 'dub')
@@ -582,15 +717,45 @@ class AnimeController extends Controller
                     'anime' => $anime->id, 'episode' => $episode->id, 'title' => $title,
                     'error' => $error,
                 ]);
+                $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.empty', [
+                    'anime_id' => $anime->id,
+                    'episode_id' => $episode->id,
+                    'subbed_source_count' => count($subSources),
+                    'has_error' => ! empty($result['error']),
+                ]);
 
                 return ['status' => 'error', 'error' => $error];
             }
 
             $result['sources'] = $subSources;
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_store.started', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_count' => count($subSources),
+                'subtitle_count' => is_array($result['subtitles'] ?? null) ? count($result['subtitles']) : 0,
+            ]);
             $this->storeSources($episode, $result);
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.database_store.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_count' => count($subSources),
+            ]);
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.completed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'source_path' => 'on_the_fly',
+                'duration_ms' => (int) round((microtime(true) - $fetchStartedAt) * 1000),
+            ]);
 
             return ['status' => 'ready'];
         } catch (Throwable $e) {
+            $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.failed', [
+                'anime_id' => $anime->id,
+                'episode_id' => $episode->id,
+                'exception' => get_class($e),
+                'code' => (string) $e->getCode(),
+                'duration_ms' => (int) round((microtime(true) - $fetchStartedAt) * 1000),
+            ]);
             $this->safeLog('error', 'On-the-fly source fetch failed unexpectedly', [
                 'anime' => $anime->id, 'episode' => $episode->id, 'error' => $e->getMessage(),
             ]);
@@ -600,11 +765,38 @@ class AnimeController extends Controller
             if ($lock !== null) {
                 try {
                     $lock->release();
+                    $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.lock_released', [
+                        'anime_id' => $anime->id,
+                        'episode_id' => $episode->id,
+                    ]);
                 } catch (Throwable $e) {
+                    $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.lock_release_failed', [
+                        'anime_id' => $anime->id,
+                        'episode_id' => $episode->id,
+                        'exception' => get_class($e),
+                        'code' => (string) $e->getCode(),
+                    ]);
                     $this->safeLog('warning', 'Source fetch lock release failed', ['error' => $e->getMessage()]);
                 }
             }
         }
+    }
+
+    private function sourceTraceId(): ?string
+    {
+        return config('app.debug') ? (string) Str::uuid() : null;
+    }
+
+    private function traceSourceRetrieval(?string $traceId, string $stage, array $context = []): void
+    {
+        if ($traceId === null) {
+            return;
+        }
+
+        $this->safeLog('warning', 'Source retrieval trace', [
+            'trace_id' => $traceId,
+            'stage' => $stage,
+        ] + $context);
     }
 
     private function storeSources($episode, array $result): void

@@ -6,7 +6,7 @@
         <div class="flex items-start justify-between gap-4 mb-6">
             <div>
                 <h1 class="text-2xl font-bold">Profile</h1>
-                <p class="text-sm text-gray-500 dark:text-gray-400">Update your details and verify your email.</p>
+                <p class="hidden text-sm text-gray-500 dark:text-gray-400">Update your details and verify your email.</p>
             </div>
         </div>
 
