@@ -284,20 +284,22 @@
         @if($episodes->count() > 1)
             <div class="mt-8">
                 <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Episodes</h2>
-                <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
-                    @foreach($episodes as $ep)
-                        <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $ep->number]) }}"
-                            class="flex flex-col items-center gap-1 p-2 rounded-lg transition text-center
-                                @if($ep->id === $episode->id)
-                                    bg-purple-600 text-white ring-2 ring-purple-400
-                                @else
-                                    bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800
-                                @endif
-                                @if($ep->is_filler) ring-1 ring-yellow-600 @endif">
-                            <span class="text-xs font-medium {{ $ep->id === $episode->id ? 'text-white' : 'text-gray-900 dark:text-white' }} leading-tight truncate w-full">{{ \App\Support\EpisodeTitle::title($ep->title, (int) $ep->number) }}</span>
-                            <span class="text-[10px] {{ $ep->id === $episode->id ? 'text-purple-100' : 'text-gray-500 dark:text-gray-400' }}">EP {{ $ep->number }}</span>
-                        </a>
-                    @endforeach
+                <div class="max-h-[50vh] overflow-y-auto overscroll-contain">
+                    <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
+                        @foreach($episodes as $ep)
+                            <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $ep->number]) }}"
+                                class="flex flex-col items-center gap-1 p-2 rounded-lg transition text-center
+                                    @if($ep->id === $episode->id)
+                                        bg-purple-600 text-white ring-2 ring-purple-400
+                                    @else
+                                        bg-white dark:bg-gray-900 hover:bg-gray-100 dark:hover:bg-gray-800
+                                    @endif
+                                    @if($ep->is_filler) ring-1 ring-yellow-600 @endif">
+                                <span class="text-xs font-medium {{ $ep->id === $episode->id ? 'text-white' : 'text-gray-900 dark:text-white' }} leading-tight truncate w-full">{{ \App\Support\EpisodeTitle::title($ep->title, (int) $ep->number) }}</span>
+                                <span class="text-[10px] {{ $ep->id === $episode->id ? 'text-purple-100' : 'text-gray-500 dark:text-gray-400' }}">EP {{ $ep->number }}</span>
+                            </a>
+                        @endforeach
+                    </div>
                 </div>
             </div>
         @endif
@@ -453,6 +455,7 @@
         const isLoggedIn = @json(auth()->check());
         const isPremium = @json(auth()->check() && auth()->user()->isPremium());
         const sourceFailureEndpoint = @json(route('anime.source.failed', ['source' => 0]));
+        const FULLSCREEN_RESUME_KEY = 'animex_resume_player_fullscreen';
         if (!window.__animexVignetteLoaded && vignetteZoneId && vignetteScriptUrl) {
             window.__animexVignetteLoaded = true;
             (function (s) {
@@ -573,6 +576,17 @@
         function goToNextEpisode() {
             if (nextEpisodeNavigating || !nextEpisodeUrl) return;
             nextEpisodeNavigating = true;
+            if (isPlayerFullscreen()) {
+                const nextUrl = new URL(nextEpisodeUrl, window.location.origin);
+                try {
+                    sessionStorage.setItem(
+                        FULLSCREEN_RESUME_KEY,
+                        nextUrl.pathname + nextUrl.search
+                    );
+                } catch (error) {
+                    console.warn('Could not preserve fullscreen for the next episode', error);
+                }
+            }
             window.location.href = nextEpisodeUrl;
         }
 
@@ -952,6 +966,83 @@
                 btn.title = active ? 'Exit fullscreen' : 'Fullscreen';
                 btn.setAttribute('aria-label', active ? 'Exit fullscreen' : 'Fullscreen');
             }
+        }
+
+        function resumePlayerFullscreen() {
+            let targetUrl;
+            try {
+                targetUrl = sessionStorage.getItem(FULLSCREEN_RESUME_KEY);
+            } catch (error) {
+                console.warn('Could not restore fullscreen for the next episode', error);
+                return;
+            }
+
+            if (!targetUrl) return;
+
+            const currentUrl = window.location.pathname + window.location.search;
+            if (targetUrl !== currentUrl) {
+                sessionStorage.removeItem(FULLSCREEN_RESUME_KEY);
+                return;
+            }
+
+            const container = document.getElementById('player-container');
+            const request = container
+                && (container.requestFullscreen || container.webkitRequestFullscreen || container.msRequestFullscreen);
+            if (!request) {
+                sessionStorage.removeItem(FULLSCREEN_RESUME_KEY);
+                return;
+            }
+
+            let waitingForFullscreen = true;
+            const cleanup = function () {
+                container.removeEventListener('click', retryFullscreen);
+                container.removeEventListener('keydown', retryFullscreen);
+                ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(function (eventName) {
+                    document.removeEventListener(eventName, onFullscreenChange);
+                });
+            };
+            const onFullscreenChange = function () {
+                if (!isPlayerFullscreen()) return;
+                waitingForFullscreen = false;
+                sessionStorage.removeItem(FULLSCREEN_RESUME_KEY);
+                cleanup();
+            };
+            const retryFullscreen = function (event) {
+                if (!waitingForFullscreen) return;
+                if (event && event.target && event.target.closest
+                    && event.target.closest('#player-fullscreen-btn')) return;
+                if (isPlayerFullscreen()) {
+                    waitingForFullscreen = false;
+                    sessionStorage.removeItem(FULLSCREEN_RESUME_KEY);
+                    cleanup();
+                    return;
+                }
+
+                try {
+                    Promise.resolve(request.call(container))
+                        .then(function () {
+                            waitingForFullscreen = false;
+                            sessionStorage.removeItem(FULLSCREEN_RESUME_KEY);
+                            cleanup();
+                        })
+                        .catch(function (error) {
+                            if (error && error.name !== 'NotAllowedError') {
+                                console.warn('Could not restore fullscreen for the next episode', error);
+                            }
+                        });
+                } catch (error) {
+                    if (error && error.name !== 'NotAllowedError') {
+                        console.warn('Could not restore fullscreen for the next episode', error);
+                    }
+                }
+            };
+
+            container.addEventListener('click', retryFullscreen);
+            container.addEventListener('keydown', retryFullscreen);
+            ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(function (eventName) {
+                document.addEventListener(eventName, onFullscreenChange);
+            });
+            retryFullscreen();
         }
 
         function togglePlayerFullscreen() {
@@ -1677,6 +1768,7 @@
             loadSubSettings();
             renderSourceButtons();
             syncFullscreenUi();
+            resumePlayerFullscreen();
             ['fullscreenchange', 'webkitfullscreenchange', 'msfullscreenchange'].forEach(function (evt) {
                 document.addEventListener(evt, syncFullscreenUi);
             });
