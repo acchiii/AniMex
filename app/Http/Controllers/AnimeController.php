@@ -44,7 +44,7 @@ function user_id(): ?int
 
 class AnimeController extends Controller
 {
-    private const MAX_PROXY_BODY_BYTES = 4000000;
+    private const MAX_PROXY_BODY_BYTES = 16000000;
 
     // ─── Main Pages ────────────────────────────────────────────────────────────────
 

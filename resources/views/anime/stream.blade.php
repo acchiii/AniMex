@@ -467,6 +467,7 @@
         let nextEpisodePrefetchInFlight = false;
         let nextEpisodePrefetchAttempts = 0;
         let nextEpisodeNavigating = false;
+        let playbackRequested = false;
         let userSelectedQuality = false;
         const blockedLevels = new Set();
         const blockedSources = new Set();
@@ -595,6 +596,7 @@
 
         if (player) {
             player.addEventListener('play', function () {
+                playbackRequested = true;
                 userPaused = false;
                 suppressPauseEvent = false;
                 if (playOverlay) playOverlay.classList.add('hidden');
@@ -687,7 +689,7 @@
         }
 
         function autoplay() {
-            if (userPaused) {
+            if (!playbackRequested || userPaused) {
                 showPlayOverlay();
 
                 return;
@@ -887,7 +889,9 @@
             if (failedSource) {
                 blockedSources.add(failedSource.id);
             }
-            reportSourceFailure();
+            if (reason !== 'segment-too-large') {
+                reportSourceFailure();
+            }
             console.warn('Source failed, switching:', reason);
 
             let nextIndex = currentSourceIndex + 1;
@@ -898,6 +902,11 @@
             if (nextIndex >= sources.length) {
                 switchingSource = false;
                 showPlayOverlay();
+                if (reason === 'segment-too-large') {
+                    setSourcesStatus('This video segment is too large to play. Try another source or quality.', 'error');
+
+                    return;
+                }
                 refreshSourcesAndReload(reason);
                 return;
             }
@@ -909,6 +918,7 @@
         }
 
         function playVideo() {
+            playbackRequested = true;
             userPaused = false;
             if (playOverlay) playOverlay.classList.add('hidden');
             if (hls) { safeStartLoad(); }
@@ -1085,7 +1095,7 @@
                         }
 
                         if (details === 'fragLoadError' && isSegmentTooLarge(data)) {
-                            dropToPlayableLevel(details, true);
+                            dropToPlayableLevel('segment-too-large', true);
                             return;
                         }
 
@@ -1696,7 +1706,7 @@
                     saveProgress(Math.floor(player.currentTime), Math.floor(player.duration));
                 }
             });
-            player.addEventListener('play', function () { prefetchNextEpisode(); }, { once: true });
+            player.addEventListener('playing', function () { prefetchNextEpisode(); }, { once: true });
             player.addEventListener('ended', function () {
                 const duration = Math.floor(player.duration || 0);
                 if (duration > 0) saveProgress(duration, duration);
