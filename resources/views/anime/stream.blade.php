@@ -467,7 +467,6 @@
         let nextEpisodePrefetchInFlight = false;
         let nextEpisodePrefetchAttempts = 0;
         let nextEpisodeNavigating = false;
-        let playbackRequested = false;
         let userSelectedQuality = false;
         const blockedLevels = new Set();
         const blockedSources = new Set();
@@ -596,7 +595,6 @@
 
         if (player) {
             player.addEventListener('play', function () {
-                playbackRequested = true;
                 userPaused = false;
                 suppressPauseEvent = false;
                 if (playOverlay) playOverlay.classList.add('hidden');
@@ -669,7 +667,9 @@
 
             playPromise = pending
                 .catch(function (e) {
-                    console.warn('playPlayer failed:', e);
+                    if (!e || e.name !== 'NotAllowedError') {
+                        console.warn('playPlayer failed:', e);
+                    }
                     showPlayOverlay();
                 })
                 .finally(function () {
@@ -689,7 +689,7 @@
         }
 
         function autoplay() {
-            if (!playbackRequested || userPaused) {
+            if (userPaused) {
                 showPlayOverlay();
 
                 return;
@@ -918,7 +918,6 @@
         }
 
         function playVideo() {
-            playbackRequested = true;
             userPaused = false;
             if (playOverlay) playOverlay.classList.add('hidden');
             if (hls) { safeStartLoad(); }
@@ -1500,7 +1499,12 @@
             const csrfToken = csrfMeta ? csrfMeta.content : '';
 
             if (! isLoggedIn) {
-                window.location.href = loginUrl;
+                const login = new URL(loginUrl, window.location.origin);
+                login.searchParams.set(
+                    'redirect',
+                    window.location.pathname + window.location.search + window.location.hash
+                );
+                window.location.href = login.toString();
                 return;
             }
 

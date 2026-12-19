@@ -11,8 +11,23 @@ use Illuminate\Validation\ValidationException;
 
 class LoginController extends Controller
 {
-    public function create()
+    public function create(Request $request)
     {
+        $redirect = $request->query('redirect');
+        if (
+            is_string($redirect)
+            && strlen($redirect) <= 2048
+            && str_starts_with($redirect, '/')
+            && ! str_starts_with($redirect, '//')
+            && ! str_contains($redirect, '\\')
+            && ! preg_match('/[\x00-\x1F\x7F]/', $redirect)
+        ) {
+            $parts = parse_url($redirect);
+            if ($parts !== false && ! isset($parts['scheme']) && ! isset($parts['host'])) {
+                $request->session()->put('url.intended', $redirect);
+            }
+        }
+
         return view('auth.login');
     }
 

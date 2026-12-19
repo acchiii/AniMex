@@ -50,19 +50,20 @@
 
                 <!-- Rating & Actions -->
                 <div class="flex items-center gap-4 mb-4">
-                    @if($anime->score)
-                        @php($filledStars = (int) round($anime->score))
-                        <div class="flex items-center gap-1" id="rating-section" title="{{ number_format($anime->score, 1) }} / 10">
-                            @for($i = 1; $i <= 10; $i++)
-                                @if($i <= $filledStars)
-                                    <span class="text-yellow-500">★</span>
-                                @else
-                                    <span class="text-gray-300 dark:text-gray-600">★</span>
-                                @endif
-                            @endfor
-                            <span class="text-gray-900 dark:text-white font-medium ml-2">{{ number_format($anime->score, 1) }}</span>
-                        </div>
-                    @endif
+                    @php
+                        $score = (float) ($anime->score ?? 0);
+                        $filledStars = (int) round($score);
+                    @endphp
+                    <div class="flex items-center gap-1" id="rating-section" title="{{ number_format($score, 1) }} / 10">
+                        @for($i = 1; $i <= 10; $i++)
+                            @if($i <= $filledStars)
+                                <span class="text-yellow-500">★</span>
+                            @else
+                                <span class="text-gray-300 dark:text-gray-600">★</span>
+                            @endif
+                        @endfor
+                        <span class="text-gray-900 dark:text-white font-medium ml-2">{{ number_format($score, 1) }}</span>
+                    </div>
 
                     @auth
                         <button onclick="toggleFavorite({{ $anime->id }})" 
@@ -70,6 +71,12 @@
                             <span>{{ $isFavorite ? '♥' : '♡' }}</span>
                             <span class="text-sm">{{ $isFavorite ? 'Favorited' : 'Favorite' }}</span>
                         </button>
+                    @else
+                        <a href="{{ route('login', ['redirect' => request()->getRequestUri()]) }}"
+                            class="flex items-center gap-1 px-3 py-1 rounded bg-gray-200 dark:bg-gray-700 text-gray-700 dark:text-gray-300 hover:bg-opacity-80 transition">
+                            <span>♡</span>
+                            <span class="text-sm">Favorite</span>
+                        </a>
                     @endauth
                 </div>
 
