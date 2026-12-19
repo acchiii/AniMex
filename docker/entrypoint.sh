@@ -47,6 +47,27 @@ fi
 # Caches written above are compiled as root; let Apache read/refresh them
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 
-# --- 5. Start Apache in the foreground --------------------------------------
+# --- 5. Optionally run the database queue worker alongside Apache ------------
+if [ "${QUEUE_WORKER_IN_WEB_SERVICE:-false}" = "true" ]; then
+    if [ "${QUEUE_CONNECTION:-sync}" != "database" ]; then
+        echo "ERROR: QUEUE_WORKER_IN_WEB_SERVICE requires QUEUE_CONNECTION=database"
+        exit 1
+    fi
+
+    (
+        while true; do
+            if php artisan queue:work database --sleep=3 --tries=2 --timeout=1320 --max-time=3600; then
+                echo "Queue worker exited; restarting in 5 seconds"
+            else
+                worker_status=$?
+                echo "Queue worker exited with status ${worker_status}; restarting in 5 seconds"
+            fi
+            sleep 5
+        done
+    ) &
+    echo "==> Started the database queue worker"
+fi
+
+# --- 6. Start Apache in the foreground --------------------------------------
 echo "==> Launching Apache"
 exec apache2-foreground

@@ -270,6 +270,9 @@
                 Download episode
             </button>
             <span id="download-status" class="text-sm text-gray-600 dark:text-gray-400"></span>
+            <a id="download-ready-link" href="#" class="hidden text-sm font-medium text-green-700 dark:text-green-400 underline">
+                Download MKV
+            </a>
             <button id="download-continue-btn" onclick="return false"
                 class="hidden px-3 py-2 bg-green-600 hover:bg-green-700 disabled:opacity-60 text-white rounded-lg transition text-sm font-medium">
                 Continue download
@@ -441,6 +444,7 @@
         const nextEpisodeUrl = @json($nextEpisode ? route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) : null);
         const nextSourcesEndpoint = @json($nextEpisode ? route('anime.sources', ['anime' => $anime->slug, 'episode' => $nextEpisode->id]) : null);
         const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
+        const downloadStatusEndpoint = @json(route('anime.download.status', ['anime' => $anime->slug, 'episode' => $episode->id, 'download' => '__DOWNLOAD_ID__']));
         const monetagRewardEndpoint = @json(route('ads.monetag.reward-token'));
         const monetagDirectLinkUrl = @json((string) config('ads.monetag.direct_link.url'));
         const monetagDirectLinkZoneId = @json((string) config('ads.monetag.direct_link.zone_id'));
@@ -1495,8 +1499,10 @@
         function startDownload() {
             const button = document.getElementById('download-btn');
             const statusEl = document.getElementById('download-status');
+            const readyLink = document.getElementById('download-ready-link');
             const csrfMeta = document.querySelector('meta[name="csrf-token"]');
             const csrfToken = csrfMeta ? csrfMeta.content : '';
+            readyLink.classList.add('hidden');
 
             if (! isLoggedIn) {
                 const login = new URL(loginUrl, window.location.origin);
@@ -1516,7 +1522,7 @@
 
             const proceed = function (adToken) {
                 button.disabled = true;
-                statusEl.textContent = 'Preparing download...';
+                statusEl.textContent = 'Starting MKV download...';
 
                 fetch(downloadEndpoint, {
                     method: 'POST',
@@ -1529,50 +1535,62 @@
                     body: JSON.stringify({ source_id: source.id, ad_token: adToken || '' })
                 })
                     .then(async function (response) {
-                        const contentType = (response.headers.get('content-type') || '').toLowerCase();
                         if (!response.ok) {
-                            if (contentType.includes('application/json')) {
-                                const data = await response.json().catch(() => ({}));
-                                throw new Error(data.error || 'Download failed');
-                            }
-                            throw new Error('Download failed');
-                        }
-                        if (contentType.includes('application/json')) {
-                            const data = await response.json();
-                            if (data.url) {
-                                const link = document.createElement('a');
-                                link.href = data.url;
-                                link.download = data.filename || 'episode.ts';
-                                document.body.appendChild(link);
-                                link.click();
-                                link.remove();
-                                return;
-                            }
+                            const data = await response.json().catch(() => ({}));
                             throw new Error(data.error || 'Download failed');
                         }
-                        const blob = await response.blob();
-                        const disposition = response.headers.get('content-disposition') || '';
-                        let filename = 'episode.ts';
-                        const match = disposition.match(/filename\*?=(?:UTF-8''|"?)([^";]+)/i);
-                        if (match && match[1]) {
-                            try { filename = decodeURIComponent(match[1].replace(/"/g, '').trim()); } catch (e) { filename = match[1].replace(/"/g, '').trim(); }
+                        const data = await response.json();
+                        const showReadyLink = function (download) {
+                            readyLink.href = download.url;
+                            readyLink.download = download.filename || 'episode.mkv';
+                            readyLink.classList.remove('hidden');
+                            statusEl.textContent = 'Your MKV is ready.';
+                            button.disabled = false;
+                        };
+
+                        if (data.status === 'ready' && data.url) {
+                            showReadyLink(data);
+                            return;
                         }
-                        const url = window.URL.createObjectURL(blob);
-                        const link = document.createElement('a');
-                        link.href = url;
-                        link.download = filename;
-                        document.body.appendChild(link);
-                        link.click();
-                        link.remove();
-                        window.URL.revokeObjectURL(url);
-                    })
-                    .then(function () {
-                        statusEl.textContent = 'Download ready';
+                        if (!data.status_url) {
+                            throw new Error(data.error || 'Could not start the download');
+                        }
+
+                        statusEl.textContent = data.status === 'processing'
+                            ? 'Preparing your MKV...'
+                            : 'Download queued...';
+
+                        const pollStatus = function () {
+                            fetch(data.status_url, {
+                                headers: { 'Accept': 'application/json' },
+                                credentials: 'same-origin'
+                            })
+                                .then(async function (response) {
+                                    const result = await response.json();
+                                    if (!response.ok) {
+                                        throw new Error(result.error || 'Could not check download status');
+                                    }
+                                    if (result.status === 'ready' && result.url) {
+                                        showReadyLink(result);
+                                        return;
+                                    }
+                                    if (result.status === 'failed') {
+                                        throw new Error(result.error || 'Download failed');
+                                    }
+                                    statusEl.textContent = result.status === 'processing'
+                                        ? 'Preparing your MKV...'
+                                        : 'Download queued...';
+                                    window.setTimeout(pollStatus, 5000);
+                                })
+                                .catch(function (error) {
+                                    statusEl.textContent = error.message || 'Could not check download status';
+                                    button.disabled = false;
+                                });
+                        };
+                        window.setTimeout(pollStatus, 3000);
                     })
                     .catch(function (error) {
                         statusEl.textContent = error.message || 'Download failed';
-                    })
-                    .finally(function () {
                         button.disabled = false;
                     });
             };

@@ -54,7 +54,7 @@ FROM php:8.2-apache
 
 RUN apt-get update && apt-get install -y --no-install-recommends \
         git unzip libpq-dev libzip-dev libpng-dev libjpeg62-turbo-dev \
-        libfreetype6-dev libicu-dev libonig-dev libxml2-dev \
+        libfreetype6-dev libicu-dev libonig-dev libxml2-dev ffmpeg \
     && docker-php-ext-configure gd --with-freetype --with-jpeg \
     && docker-php-ext-install -j"$(nproc)" \
         pdo pdo_pgsql pgsql mbstring zip gd intl bcmath exif opcache \
@@ -160,6 +160,15 @@ fi
 
 chown -R www-data:www-data storage bootstrap/cache 2>/dev/null || true
 
+if [ "${QUEUE_WORKER_IN_WEB_SERVICE:-false}" = "true" ]; then
+    (
+        while true; do
+            php artisan queue:work database --sleep=3 --tries=2 --timeout=1320 --max-time=3600
+            sleep 5
+        done
+    ) &
+fi
+
 echo "==> Launching Apache"
 exec apache2-foreground
 
@@ -249,8 +258,19 @@ Database (Neon PostgreSQL - copy from Neon dashboard):
 Cache / session / queue:
     CACHE_STORE=database     (uses the existing cache table migration)
     SESSION_DRIVER=cookie    (there is NO sessions table; do not use "database")
-    QUEUE_CONNECTION=sync
+    QUEUE_CONNECTION=database
+    QUEUE_WORKER_IN_WEB_SERVICE=true
     FILESYSTEM_DISK=local
+
+Episode downloads (required for queued MKV downloads):
+    VERCEL_BLOB_TOKEN=<Vercel Blob read/write token>
+    VERCEL_BLOB_BASE_URL=https://vercel.com/api/blob
+    FFMPEG_BINARY=ffmpeg
+
+Create the Vercel Blob store with **Public** access because the app gives the
+browser a direct download URL. Keep the read/write token only in Render
+Environment Variables. The worker calls the app's proxy routes, so APP_URL
+must be the public URL of this Render Web Service.
 
 Anivexa backend (already deployed - verify it responds first):
     ANIVEXA_BASE_URL=https://animehell-api.onrender.com
@@ -267,8 +287,6 @@ Optional (only if you use these features):
     RECAPTCHA_SECRET_KEY=<key>
     OPENSUBTITLES_API_KEY=<key>
     JIMAKU_API_KEY=<key>
-    VERCEL_BLOB_TOKEN=<token>
-    VERCEL_BLOB_BASE_URL=https://blob.vercel-storage.com
     MONETAG_ZONE_ID=12387585
     MONETAG_SW_ENABLED=false
     MONETAG_DIRECT_LINK_ZONE_ID=12387585
@@ -288,6 +306,8 @@ The container entrypoint runs automatically on every boot:
 
 So the database tables are created on the first successful boot. Watch the
 deploy logs for "==> Running migrations" and then "==> Launching Apache".
+The queue migration creates the database-backed jobs table. Keep
+QUEUE_CONNECTION=database and QUEUE_WORKER_IN_WEB_SERVICE=true for downloads.
 
 If you prefer to control migrations manually, set:
     RUN_MIGRATIONS=false
@@ -336,7 +356,9 @@ Then in a browser:
   - Images resolve (they are served from /storage/... via storage:link).
   - Register/login works (cookie sessions).
   - Admin dashboard loads at /admin.
-  - Download episode returns a link (only if VERCEL_BLOB_TOKEN is set).
+  - Start an episode download, wait for the page to show "Your MKV is ready",
+    then click "Download MKV". The file is assembled by FFmpeg and uploaded to
+    Vercel Blob; the page polls the authenticated download status endpoint.
   - Render logs show no repeated 500s.
 
 9) FREE PLAN LIMITS AND WARNINGS
@@ -345,7 +367,17 @@ Then in a browser:
   has a cold start (tens of seconds). The external cron pinger also helps keep
   it warm.
 - Free instances have 512 MB RAM. The Docker image sets PHP memory_limit=256M.
-  If you see OOM restarts, reduce concurrency or upgrade.
+  The co-located queue worker shares this CPU/RAM with Apache. FFmpeg downloads
+  run one job at a time per worker and are capped at 1 GiB. If you see OOM
+  restarts or timeouts, disable the in-service worker or use a paid worker.
+- Render may stop a free service while it is idle, interrupting a download job.
+  Keeping the watch page open polls the queue and helps keep the web service
+  active, but does not guarantee completion. Failed jobs can be retried by
+  starting the download again.
+- Download files are stored as public Vercel Blob URLs so browsers can fetch
+  them directly. A read/write token is required. Blob URLs are shareable, and
+  Vercel usage limits/bandwidth still apply. The app requests automatic Blob
+  deletion after one day; expiry is evaluated by Vercel at UTC midnight.
 - Free plan includes 100 GB/month of bandwidth. AniMex proxies HLS/video
   segments through Laravel, and video is by far the largest consumer. If you
   hit the limit:

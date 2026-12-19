@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use Illuminate\Support\Facades\Http;
+use Illuminate\Support\Str;
 use RuntimeException;
 
 class VercelBlobService
@@ -16,18 +17,27 @@ class VercelBlobService
             throw new RuntimeException('Vercel Blob token is not configured');
         }
 
-        $baseUrl = rtrim((string) config('services.vercel_blob.base_url', 'https://blob.vercel-storage.com'), '/');
-        $url = $baseUrl.'/'.ltrim($path, '/');
+        $storeId = $this->storeId($token);
+        $baseUrl = $this->baseUrl();
+        $url = $baseUrl.'/?pathname='.rawurlencode(ltrim($path, '/'));
 
-        if (is_resource($contents)) {
+        if (\is_resource($contents)) {
             rewind($contents);
         }
 
         $request = Http::withToken($token)
-            ->withHeaders(['x-blob-access' => 'public'])
+            ->withHeaders([
+                'x-vercel-blob-access' => 'public',
+                'x-content-type' => $contentType,
+                'x-ttl-days' => '1',
+                'x-vercel-blob-store-id' => $storeId,
+                'x-api-version' => '13',
+                'x-api-blob-request-id' => $storeId.':'.now()->timestamp.':'.Str::uuid(),
+                'x-api-blob-request-attempt' => '1',
+            ])
             ->connectTimeout(10)
             ->timeout(self::UPLOAD_TIMEOUT)
-            ->withBody($contents, $contentType);
+            ->withBody($contents, 'application/octet-stream');
 
         $response = $request->put($url);
 
@@ -51,13 +61,40 @@ class VercelBlobService
             return false;
         }
 
+        $storeId = $this->storeId($token);
+        $baseUrl = $this->baseUrl();
         $response = Http::withToken($token)
+            ->withHeaders([
+                'x-vercel-blob-store-id' => $storeId,
+                'x-api-version' => '13',
+                'x-api-blob-request-id' => $storeId.':'.now()->timestamp.':'.Str::uuid(),
+                'x-api-blob-request-attempt' => '1',
+            ])
             ->connectTimeout(10)
             ->timeout(30)
-            ->post('https://blob.vercel-storage.com/delete', [
+            ->post($baseUrl.'/delete', [
                 'urls' => [$target],
             ]);
 
         return $response->successful();
+    }
+
+    private function storeId(string $token): string
+    {
+        $storeId = explode('_', $token)[3] ?? '';
+        if ($storeId === '') {
+            throw new RuntimeException('Vercel Blob token does not contain a store ID');
+        }
+
+        return $storeId;
+    }
+
+    private function baseUrl(): string
+    {
+        $baseUrl = rtrim((string) config('services.vercel_blob.base_url', 'https://vercel.com/api/blob'), '/');
+
+        return $baseUrl === 'https://blob.vercel-storage.com'
+            ? 'https://vercel.com/api/blob'
+            : $baseUrl;
     }
 }

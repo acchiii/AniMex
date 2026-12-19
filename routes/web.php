@@ -191,6 +191,7 @@ Route::post('/ads/monetag/reward-token', [AnimeController::class, 'monetagReward
 // API-like AJAX Routes
 Route::get('/anime/{anime}/episodes/{episode}/sources', [AnimeController::class, 'sources'])->name('anime.sources');
 Route::post('/anime/{anime}/episodes/{episode}/download', [AnimeController::class, 'downloadEpisode'])->middleware('auth')->name('anime.download');
+Route::get('/anime/{anime}/episodes/{episode}/download/{download}', [AnimeController::class, 'downloadStatus'])->middleware('auth')->name('anime.download.status');
 Route::post('/anime/sources/{source}/failed', [AnimeController::class, 'sourceFailed'])->name('anime.source.failed');
 Route::post('/anime/{animeId}/favorite', [AnimeController::class, 'favorite'])->name('anime.favorite');
 Route::post('/anime/{animeId}/comment', [AnimeController::class, 'postComment'])->name('anime.comment');

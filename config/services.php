@@ -31,7 +31,12 @@ return [
 
     'vercel_blob' => [
         'token' => env('VERCEL_BLOB_TOKEN', ''),
-        'base_url' => env('VERCEL_BLOB_BASE_URL', 'https://blob.vercel-storage.com'),
+        'base_url' => env('VERCEL_BLOB_BASE_URL', 'https://vercel.com/api/blob'),
+    ],
+
+    'downloads' => [
+        'ffmpeg_binary' => env('FFMPEG_BINARY', 'ffmpeg'),
+        'ffmpeg_timeout' => (int) env('FFMPEG_TIMEOUT', 1080),
     ],
 
     'opensubtitles' => [

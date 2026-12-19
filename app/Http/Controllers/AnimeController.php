@@ -13,10 +13,10 @@ use App\Models\Genre;
 use App\Models\Studio;
 use App\Models\Subtitle;
 use App\Models\WatchHistory;
+use App\Jobs\GenerateEpisodeDownload;
 use App\Services\AnivexaVideoSourceService;
 use App\Services\EpisodeSourceRefreshService;
 use App\Services\EpisodeSourceStoreService;
-use App\Services\HlsDownloadService;
 use App\Services\JimakuService;
 use App\Services\OpenSubtitlesService;
 use App\Services\VercelBlobService;
@@ -374,6 +374,10 @@ class AnimeController extends Controller
             return response()->json(['error' => 'Please log in to download episodes'], 401);
         }
 
+        if ((string) config('services.vercel_blob.token', '') === '') {
+            return response()->json(['error' => 'Episode downloads are not configured yet'], 503);
+        }
+
         $data = $request->validate([
             'source_id' => 'required|integer',
             'ad_token' => 'sometimes|string',
@@ -401,63 +405,109 @@ class AnimeController extends Controller
             return response()->json(['error' => 'This source cannot be downloaded'], 422);
         }
 
-        $stream = null;
-        try {
-            $stream = app(HlsDownloadService::class)->build($source);
-            $fileSize = is_resource($stream) ? (fstat($stream)['size'] ?? 0) : strlen((string) $stream);
-            $filename = Str::slug($anime->title_english ?: $anime->title).'-episode-'.$episode->number.'.ts';
+        $download = Download::firstOrNew([
+            'user_id' => $user->id,
+            'episode_id' => $episode->id,
+            'quality' => $source->quality,
+        ]);
 
-            Download::updateOrCreate(
-                [
-                    'user_id' => $user->id,
-                    'episode_id' => $episode->id,
-                    'quality' => $source->quality,
-                ],
-                [
-                    'status' => 'ready',
-                    'file_size' => $fileSize,
-                    'download_url' => null,
-                    'expires_at' => now(),
-                ]
+        if ($download->exists && $download->status === 'ready'
+            && $download->download_url
+            && $download->expires_at?->isFuture()) {
+            return response()->json($this->episodeDownloadPayload($download, $anime, $episode));
+        }
+
+        if ($download->exists
+            && in_array($download->status, ['pending', 'processing'], true)
+            && $download->updated_at?->isAfter(now()->subMinutes(30))) {
+            return response()->json(
+                $this->episodeDownloadPayload($download, $anime, $episode),
+                202
             );
+        }
 
-            $response = response()->streamDownload(function () use (&$stream): void {
-                try {
-                    if (is_resource($stream)) {
-                        rewind($stream);
-                        fpassthru($stream);
-                    } else {
-                        echo (string) $stream;
-                    }
-                } finally {
-                    if (is_resource($stream)) {
-                        fclose($stream);
-                        $stream = null;
-                    }
-                }
-            }, $filename, [
-                'Content-Type' => 'video/mp2t',
-                'Content-Length' => (string) $fileSize,
-                'X-Accel-Buffering' => 'no',
-                'Cache-Control' => 'no-store',
-            ]);
-
-            $stream = null; // callback owns it now
-            return $response;
-        } catch (Throwable $e) {
-            Log::warning('Episode download failed', [
-                'anime_id' => $anime->id,
-                'episode_id' => $episode->id,
-                'source_id' => $source->id,
-                'error' => $e->getMessage(),
-            ]);
-
-            return response()->json(['error' => $e->getMessage()], 502);
-        } finally {
-            if (is_resource($stream)) {
-                fclose($stream);
+        if ($download->exists && $download->download_url) {
+            if (! app(VercelBlobService::class)->delete($download->download_url)) {
+                Log::warning('Expired episode download could not be deleted from Vercel Blob', [
+                    'download_id' => $download->id,
+                ]);
             }
         }
+
+        $download->forceFill([
+            'status' => 'pending',
+            'file_size' => null,
+            'download_url' => null,
+            'expires_at' => null,
+        ])->save();
+
+        try {
+            GenerateEpisodeDownload::dispatch($download->id, $source->id);
+        } catch (Throwable $exception) {
+            $download->forceFill(['status' => 'failed'])->save();
+            Log::error('Episode download could not be queued', [
+                'download_id' => $download->id,
+                'exception' => $exception::class,
+            ]);
+
+            return response()->json(['error' => 'Could not queue the episode download'], 503);
+        }
+
+        $download->refresh();
+
+        return response()->json(
+            $this->episodeDownloadPayload($download, $anime, $episode),
+            $download->status === 'ready' ? 200 : 202
+        );
+    }
+
+    public function downloadStatus(Anime $anime, Episode $episode, Download $download)
+    {
+        abort_if($episode->anime_id !== $anime->id, 404);
+        abort_unless(
+            (int) $download->user_id === (int) Auth::id()
+                && (int) $download->episode_id === (int) $episode->id,
+            404
+        );
+
+        if ($download->status === 'ready' && $download->expires_at?->isPast()) {
+            if ($download->download_url && ! app(VercelBlobService::class)->delete($download->download_url)) {
+                Log::warning('Expired episode download could not be deleted from Vercel Blob', [
+                    'download_id' => $download->id,
+                ]);
+            }
+            $download->forceFill([
+                'status' => 'failed',
+                'download_url' => null,
+                'file_size' => null,
+            ])->save();
+        }
+
+        return response()->json($this->episodeDownloadPayload($download, $anime, $episode));
+    }
+
+    private function episodeDownloadPayload(Download $download, Anime $anime, Episode $episode): array
+    {
+        $downloadUrl = null;
+        if ($download->status === 'ready' && $download->download_url) {
+            $separator = str_contains($download->download_url, '?') ? '&' : '?';
+            $downloadUrl = $download->download_url.$separator.'download=1';
+        }
+
+        return [
+            'status' => $download->status,
+            'url' => $downloadUrl,
+            'status_url' => route('anime.download.status', [
+                'anime' => $anime->slug,
+                'episode' => $episode->id,
+                'download' => $download->id,
+            ]),
+            'filename' => Str::slug($anime->title_english ?: $anime->title)
+                .'-episode-'.$episode->display_number.'.mkv',
+            'error' => $download->status === 'failed'
+                ? 'Download failed. Please try again.'
+                : null,
+        ];
     }
 
     public function sourceFailed(EpisodeSource $source)
