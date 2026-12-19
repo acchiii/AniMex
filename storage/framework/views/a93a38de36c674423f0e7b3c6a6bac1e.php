@@ -443,7 +443,6 @@
         const nextEpisodeUrl = <?php echo json_encode($nextEpisode ? route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) : null) ?>;
         const nextSourcesEndpoint = <?php echo json_encode($nextEpisode ? route('anime.sources', ['anime' => $anime->slug, 'episode' => $nextEpisode->id]) : null) ?>;
         const downloadEndpoint = <?php echo json_encode(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id])) ?>;
-        const downloadStatusEndpoint = <?php echo json_encode(route('anime.download.status', ['anime' => $anime->slug, 'episode' => $episode->id) ?>;
         const monetagRewardEndpoint = <?php echo json_encode(route('ads.monetag.reward-token'), 15, 512) ?>;
         const monetagDirectLinkUrl = <?php echo json_encode((string) config('ads.monetag.direct_link.url'), 15, 512) ?>;
         const monetagDirectLinkZoneId = <?php echo json_encode((string) config('ads.monetag.direct_link.zone_id'), 15, 512) ?>;

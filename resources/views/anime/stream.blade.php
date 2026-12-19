@@ -444,7 +444,6 @@
         const nextEpisodeUrl = @json($nextEpisode ? route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $nextEpisode->number]) : null);
         const nextSourcesEndpoint = @json($nextEpisode ? route('anime.sources', ['anime' => $anime->slug, 'episode' => $nextEpisode->id]) : null);
         const downloadEndpoint = @json(route('anime.download', ['anime' => $anime->slug, 'episode' => $episode->id]));
-        const downloadStatusEndpoint = @json(route('anime.download.status', ['anime' => $anime->slug, 'episode' => $episode->id, 'download' => '__DOWNLOAD_ID__']));
         const monetagRewardEndpoint = @json(route('ads.monetag.reward-token'));
         const monetagDirectLinkUrl = @json((string) config('ads.monetag.direct_link.url'));
         const monetagDirectLinkZoneId = @json((string) config('ads.monetag.direct_link.zone_id'));
