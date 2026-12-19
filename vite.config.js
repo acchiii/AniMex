@@ -29,6 +29,7 @@ export default defineConfig({
 
         hmr: {
             host: 'https://animehell.onrender.com',
+            // host: 'http://127.0.0.1',
         },
     },
 

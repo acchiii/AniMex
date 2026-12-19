@@ -3,6 +3,7 @@
 namespace App\Services;
 
 use App\Support\EpisodeTitle;
+use GuzzleHttp\Promise\Utils;
 use Illuminate\Http\Client\Response;
 use Illuminate\Support\Arr;
 use Illuminate\Support\Facades\Cache;
@@ -113,12 +114,20 @@ class AnivexaVideoSourceService
         ];
     }
 
-    public function fetchSources(int $anilistId, int $episodeNumber, bool $fresh = false): array
-    {
+    public function fetchSources(
+        int $anilistId,
+        int $episodeNumber,
+        bool $fresh = false,
+        bool $firstAvailable = false
+    ): array {
         $this->lastError = null;
 
         if (! $this->isEnabled()) {
             return ['sources' => [], 'error' => 'Anivexa base URL is not configured'];
+        }
+
+        if ($firstAvailable) {
+            return $this->fetchFirstAvailableSources($anilistId, $episodeNumber, $fresh);
         }
 
         $candidateMap = $this->episodeCandidates($anilistId, $fresh);
@@ -154,6 +163,7 @@ class AnivexaVideoSourceService
             $added = $this->mergeWatchResult($result, $sources, $subtitles);
             if ($added > 0) {
                 $providers[] = $provider;
+
                 continue;
             }
 
@@ -173,6 +183,50 @@ class AnivexaVideoSourceService
             'subtitles' => $subtitles,
             'provider' => 'Anivexa/'.implode('+', $providers),
         ];
+    }
+
+    private function fetchFirstAvailableSources(int $anilistId, int $episodeNumber, bool $fresh): array
+    {
+        $errors = [];
+
+        foreach (array_chunk($this->providers, 3) as $providerGroup) {
+            $this->lastError = null;
+            $candidateMap = $this->episodeCandidates($anilistId, $fresh, $providerGroup);
+            $candidates = array_slice($candidateMap[$episodeNumber] ?? [], 0, 3);
+
+            if ($candidates === [] && ! $fresh && $this->lastError === null) {
+                $candidateMap = $this->episodeCandidates($anilistId, true, $providerGroup);
+                $candidates = array_slice($candidateMap[$episodeNumber] ?? [], 0, 3);
+            }
+
+            if ($candidates === []) {
+                if ($this->lastError !== null) {
+                    $errors[] = $this->lastError;
+                }
+
+                continue;
+            }
+
+            $watchResults = $this->fetchWatches($candidates, $fresh);
+            foreach ($candidates as $index => $candidate) {
+                $result = $watchResults[$index] ?? ['sources' => [], 'subtitles' => [], 'error' => 'Anivexa watch request failed'];
+                if (! empty($result['sources'])) {
+                    return [
+                        'sources' => $result['sources'],
+                        'subtitles' => $result['subtitles'] ?? [],
+                        'provider' => 'Anivexa/'.$candidate['provider'],
+                    ];
+                }
+
+                $errors[] = $result['error'] ?? 'No sources';
+            }
+        }
+
+        $error = $errors === []
+            ? "Anivexa has no episode {$episodeNumber} for AniList ID {$anilistId}"
+            : 'Anivexa: no playable sources ('.implode(' | ', $errors).')';
+
+        return ['sources' => [], 'subtitles' => [], 'error' => $error];
     }
 
     public function fetchSourcesBatch(int $anilistId, array $episodeNumbers): array
@@ -211,19 +265,11 @@ class AnivexaVideoSourceService
                 }
             }
 
-            $responses = [];
-            if (! empty($requests)) {
-                try {
-                    $responses = Http::withHeaders(['Accept' => 'application/json'])
-                        ->pool(function ($pool) use ($requests) {
-                            foreach ($requests as $key => $request) {
-                                $pool->as($key)->connectTimeout(3)->timeout(self::REQUEST_TIMEOUT)->get($request['url']);
-                            }
-                        });
-                } catch (Throwable $e) {
-                    $this->safeLog('warning', 'Anivexa batch request failed', ['error' => $e->getMessage()]);
-                }
+            $watchUrls = [];
+            foreach ($requests as $key => $request) {
+                $watchUrls[$key] = $request['url'];
             }
+            $responses = $this->poolGet($watchUrls, self::REQUEST_TIMEOUT, 'batch watch');
 
             foreach ($chunk as $number) {
                 $candidates = $candidateLists[$number] ?? [];
@@ -334,10 +380,10 @@ class AnivexaVideoSourceService
             + ($hasDub ? 50 : 0);
     }
 
-    private function episodeIndex(int $anilistId, bool $fresh = false): array
+    private function episodeIndex(int $anilistId, bool $fresh = false, ?array $providerFilter = null): array
     {
-        $providers = $this->providers;
-        $cacheKey = 'anivexa:episodes:'.md5($this->baseUrl.'|'.implode(',', $providers).'|'.$anilistId);
+        $providers = $providerFilter ?? $this->providers;
+        $cacheKey = 'anivexa:episodes:v2:'.md5($this->baseUrl.'|'.implode(',', $providers).'|'.$anilistId);
         if (! $fresh) {
             $cached = $this->cacheGet($cacheKey);
             if (is_array($cached)) {
@@ -354,8 +400,7 @@ class AnivexaVideoSourceService
         $responses = $this->poolGet($urls, self::EPISODE_TIMEOUT, 'episode index');
         $retryUrls = [];
         foreach (array_keys($urls) as $index) {
-            $response = $responses[(string) $index] ?? null;
-            if (! $this->isOk($response) || ! is_array($response->json())) {
+            if ($this->shouldRetryResponse($responses[(string) $index] ?? null)) {
                 $retryUrls[$index] = $urls[$index];
             }
         }
@@ -370,7 +415,6 @@ class AnivexaVideoSourceService
 
         $result = ['mappings' => [], 'providers' => []];
         $errors = [];
-
         foreach ($providerGroups as $index => $group) {
             $response = $responses[(string) $index] ?? null;
             if (! $this->isOk($response)) {
@@ -466,28 +510,44 @@ class AnivexaVideoSourceService
             return [];
         }
 
-        try {
-            return Http::withHeaders(['Accept' => 'application/json'])
-                ->pool(function ($pool) use ($urls, $timeout) {
-                    foreach ($urls as $key => $url) {
-                        $pool->as((string) $key)
-                            ->connectTimeout(3)
-                            ->timeout($timeout)
-                            ->get($url);
-                    }
-                });
-        } catch (Throwable $e) {
-            $this->safeLog('warning', 'Anivexa '.$context.' request pool failed', [
-                'error' => $e->getMessage(),
-            ]);
-
-            return [];
+        $promises = [];
+        foreach ($urls as $key => $url) {
+            try {
+                $promises[(string) $key] = Http::withHeaders(['Accept' => 'application/json'])
+                    ->connectTimeout(3)
+                    ->timeout($timeout)
+                    ->async()
+                    ->get($url);
+            } catch (Throwable $e) {
+                $this->safeLog('warning', 'Anivexa '.$context.' request failed', [
+                    'key' => (string) $key,
+                    'error' => $e->getMessage(),
+                ]);
+            }
         }
+
+        $results = [];
+        foreach (Utils::settle($promises)->wait() as $key => $result) {
+            $response = $result['value'] ?? null;
+            if (($result['state'] ?? null) === 'fulfilled' && $response instanceof Response) {
+                $results[(string) $key] = $response;
+
+                continue;
+            }
+
+            $reason = $result['reason'] ?? $response;
+            $this->safeLog('warning', 'Anivexa '.$context.' request failed', [
+                'key' => (string) $key,
+                'error' => $reason instanceof Throwable ? $reason->getMessage() : 'Request returned no HTTP response',
+            ]);
+        }
+
+        return $results;
     }
 
-    private function episodeCandidates(int $anilistId, bool $fresh = false): array
+    private function episodeCandidates(int $anilistId, bool $fresh = false, ?array $providerFilter = null): array
     {
-        $index = $this->episodeIndex($anilistId, $fresh);
+        $index = $this->episodeIndex($anilistId, $fresh, $providerFilter);
         if (! empty($index['error'])) {
             $this->lastError = (string) $index['error'];
 
@@ -570,7 +630,7 @@ class AnivexaVideoSourceService
         $retryUrls = [];
         foreach ($requests as $index => $request) {
             $response = $responses[(string) $index] ?? null;
-            if (! $this->isOk($response) || ! is_array($response->json())) {
+            if ($this->shouldRetryResponse($response)) {
                 $retryUrls[$index] = $request['url'];
             }
         }
@@ -932,6 +992,19 @@ class AnivexaVideoSourceService
     private function isOk(mixed $response): bool
     {
         return $response instanceof Response && $response->ok();
+    }
+
+    private function shouldRetryResponse(mixed $response): bool
+    {
+        if (! $response instanceof Response) {
+            return true;
+        }
+
+        if ($response->status() === 408 || $response->status() === 429 || $response->serverError()) {
+            return true;
+        }
+
+        return $response->ok() && ! is_array($response->json());
     }
 
     private function cacheGet(string $key): mixed

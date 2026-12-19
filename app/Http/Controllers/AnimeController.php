@@ -704,7 +704,9 @@ class AnimeController extends Controller
             ]);
             $result = $service->fetchSources(
                 (int) $anime->anilist_id,
-                (int) $episode->number
+                (int) $episode->number,
+                false,
+                true
             );
             $this->traceSourceRetrieval($traceId, 'sources.on_the_fly.provider_lookup.completed', [
                 'anime_id' => $anime->id,

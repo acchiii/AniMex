@@ -70,6 +70,11 @@ return [
             'prefix_indexes' => true,
             'search_path' => env('DB_SCHEMA', 'public'),
             'sslmode' => env('DB_SSLMODE', 'require'),
+            'options' => extension_loaded('pdo_pgsql') ? [
+                (defined('Pdo\\Pgsql::ATTR_DISABLE_PREPARES')
+                    ? constant('Pdo\\Pgsql::ATTR_DISABLE_PREPARES')
+                    : PDO::PGSQL_ATTR_DISABLE_PREPARES) => env('DB_PGSQL_DISABLE_PREPARES', true),
+            ] : [],
         ],
 
         'sqlsrv' => [
