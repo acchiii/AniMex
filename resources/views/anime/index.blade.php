@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', (request('search') ? 'Search: ' . request('search') . ' - AniMex' : 'Browse Anime - AniMex'))
-@section('meta_description', request('search') ? 'Search results for "' . request('search') . '" on AniMex.' : 'Browse anime by genre, type, status, and year on AniMex.')
+@section('title', (request('search') ? 'Search: ' . request('search') . ' - AnimeHell' : 'Browse Anime - AnimeHell'))
+@section('meta_description', request('search') ? 'Search results for "' . request('search') . '" on AnimeHell.' : 'Browse anime by genre, type, status, and year on AnimeHell.')
 @section('meta_robots', request()->hasAny(['search','genre','type','status','year','sort','order','page']) ? 'noindex,follow' : 'index,follow')
 
 @section('content')

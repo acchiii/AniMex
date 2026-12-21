@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', ($anime->title_english ?: $anime->title) . ' Episode ' . $episode->number . ' - AniMex')
-@section('meta_description', 'Watch ' . ($anime->title_english ?: $anime->title) . ' episode ' . $episode->number . ' on AniMex.')
+@section('title', ($anime->title_english ?: $anime->title) . ' Episode ' . $episode->number . ' - AnimeHell')
+@section('meta_description', 'Watch ' . ($anime->title_english ?: $anime->title) . ' episode ' . $episode->number . ' on AnimeHell.')
 @section('og_type', 'video.episode')
 @section('og_image', $anime->cover_image ? (str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)) : asset('og-image.svg'))
 

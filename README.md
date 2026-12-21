@@ -1,4 +1,4 @@
-# AniMex
+# AnimeHell
 
 Premium Anime Streaming Platform built with Laravel 11.
 

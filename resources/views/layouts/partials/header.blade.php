@@ -2,7 +2,7 @@
     <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8">
         <div class="flex items-center justify-between h-16 gap-4">
             {{-- Left: Logo --}}
-            <a href="/" class="text-xl font-bold bg-gradient-to-r from-purple-500 to-violet-400 bg-clip-text text-transparent shrink-0">AniMex</a>
+            <a href="/" class="text-xl font-bold bg-gradient-to-r from-purple-500 to-violet-400 bg-clip-text text-transparent shrink-0">AnimeHell</a>
 
             {{-- Center: Desktop Nav --}}
             <nav class="hidden lg:flex items-center gap-6 flex-1 justify-center">

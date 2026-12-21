@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'AniMex - Watch Anime Online')
-@section('meta_description', 'Discover and watch anime on AniMex. Browse trending, popular, and newly updated series.')
+@section('title', 'AnimeHell - Watch Anime Online')
+@section('meta_description', 'Discover and watch anime on AnimeHell. Browse trending, popular, and newly updated series.')
 
 @section('content')
 

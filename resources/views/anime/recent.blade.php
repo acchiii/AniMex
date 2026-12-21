@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Recently Added Anime - AniMex')
-@section('meta_description', 'Browse recently added anime on AniMex.')
+@section('title', 'Recently Added Anime - AnimeHell')
+@section('meta_description', 'Browse recently added anime on AnimeHell.')
 
 @section('content')
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">

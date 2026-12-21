@@ -89,7 +89,7 @@ class OpenSubtitlesService
         try {
             $resp = Http::withHeaders([
                 'Api-Key' => $this->apiKey,
-                'User-Agent' => 'AniMex v1.0',
+                'User-Agent' => 'AnimeHell v1.0',
                 'Accept' => 'application/json',
             ])->timeout(10)->get("{$this->baseUrl}/subtitles", [
                 'query' => $title,
@@ -120,7 +120,7 @@ class OpenSubtitlesService
         try {
             $resp = Http::withHeaders([
                 'Api-Key' => $this->apiKey,
-                'User-Agent' => 'AniMex v1.0',
+                'User-Agent' => 'AnimeHell v1.0',
                 'Accept' => 'application/json',
                 'Content-Type' => 'application/json',
             ])->timeout(10)->post("{$this->baseUrl}/download", [

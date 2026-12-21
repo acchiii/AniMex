@@ -5,9 +5,9 @@
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
     @php
-        $siteName = config('app.name', 'AniMex');
+        $siteName = config('app.name', 'AnimeHell');
         $metaTitle = trim($__env->yieldContent('title', $siteName));
-        $metaDescription = trim($__env->yieldContent('meta_description', 'Watch anime on AniMex. Browse, stream, and track your favorite series.'));
+        $metaDescription = trim($__env->yieldContent('meta_description', 'Watch anime on AnimeHell. Browse, stream, and track your favorite series.'));
         $metaRobots = trim($__env->yieldContent('meta_robots', 'index,follow'));
         $canonical = trim($__env->yieldContent('canonical', url()->current()));
         $ogImage = trim($__env->yieldContent('og_image', asset('og-image.svg')));

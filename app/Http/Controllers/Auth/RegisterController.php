@@ -42,6 +42,6 @@ class RegisterController extends Controller
             return response()->json(['message' => 'Account created successfully.']);
         }
 
-        return redirect()->route('home')->with('success', 'Account created successfully! Welcome to AniMex.');
+        return redirect()->route('home')->with('success', 'Account created successfully! Welcome to AnimeHell.');
     }
 }

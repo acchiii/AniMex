@@ -8,7 +8,7 @@
  */
 class Http
 {
-    private const USER_AGENT = 'AniMex-FETCH/1.0 (+https://animehell.onrender.com)';
+    private const USER_AGENT = 'AnimeHell-FETCH/1.0 (+https://animehell.onrender.com)';
 
     public static function getJson(string $url, array $headers = [], int $connectTimeout = 3, int $timeout = 10): array
     {

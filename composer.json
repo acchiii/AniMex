@@ -1,7 +1,7 @@
 {
     "name": "animex/streaming-platform",
     "type": "project",
-    "description": "AniMex - Premium Anime Streaming Platform",
+    "description": "AnimeHell - Premium Anime Streaming Platform",
     "keywords": ["laravel", "anime", "streaming"],
     "license": "MIT",
     "require": {

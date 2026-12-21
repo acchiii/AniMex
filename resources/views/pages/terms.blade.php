@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Terms of Service - AniMex')
-@section('meta_description', 'Read the AniMex terms of service.')
+@section('title', 'Terms of Service - AnimeHell')
+@section('meta_description', 'Read the AnimeHell terms of service.')
 
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -10,8 +10,8 @@
 
     <div class="space-y-8 text-gray-700 dark:text-gray-300 leading-relaxed">
         <section>
-            <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">1. Using AniMex</h2>
-            <p>By accessing or using AniMex, you agree to use the service lawfully and respectfully. You are responsible for activity under your account and for keeping your login details secure.</p>
+            <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">1. Using AnimeHell</h2>
+            <p>By accessing or using AnimeHell, you agree to use the service lawfully and respectfully. You are responsible for activity under your account and for keeping your login details secure.</p>
         </section>
 
         <section>
@@ -26,7 +26,7 @@
 
         <section>
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">4. Acceptable Use</h2>
-            <p>You may not misuse the site, attempt unauthorized access, scrape or overload the service, or use AniMex in a way that harms the platform or other users.</p>
+            <p>You may not misuse the site, attempt unauthorized access, scrape or overload the service, or use AnimeHell in a way that harms the platform or other users.</p>
         </section>
 
         <section>

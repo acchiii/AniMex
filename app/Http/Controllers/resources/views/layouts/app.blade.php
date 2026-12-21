@@ -7,14 +7,14 @@
     <meta name="theme-color" content="#070B14">
 
     {{-- SEO --}}
-    <title>@yield('title', config('app.name')) — AniMex</title>
-    <meta name="description" content="@yield('description', 'AniMex — Stream the best anime online in HD. Free & Premium plans available.')">
+    <title>@yield('title', config('app.name')) — AnimeHell</title>
+    <meta name="description" content="@yield('description', 'AnimeHell — Stream the best anime online in HD. Free & Premium plans available.')">
     <meta name="keywords"    content="@yield('keywords', 'anime, streaming, watch anime online, anime episodes')">
 
     {{-- Open Graph --}}
     <meta property="og:type"        content="website">
     <meta property="og:title"       content="@yield('title', config('app.name'))">
-    <meta property="og:description" content="@yield('description', 'Stream premium anime on AniMex')">
+    <meta property="og:description" content="@yield('description', 'Stream premium anime on AnimeHell')">
     <meta property="og:image"       content="@yield('og_image', asset('images/og-default.jpg'))">
     <meta property="og:url"         content="{{ url()->current() }}">
     <meta name="twitter:card"       content="summary_large_image">

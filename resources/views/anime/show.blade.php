@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', ($anime->title_english ?: $anime->title) . ' - AniMex')
-@section('meta_description', \Illuminate\Support\Str::limit(strip_tags((string) $anime->synopsis), 160, '...') ?: 'Watch ' . ($anime->title_english ?: $anime->title) . ' on AniMex.')
+@section('title', ($anime->title_english ?: $anime->title) . ' - AnimeHell')
+@section('meta_description', \Illuminate\Support\Str::limit(strip_tags((string) $anime->synopsis), 160, '...') ?: 'Watch ' . ($anime->title_english ?: $anime->title) . ' on AnimeHell.')
 @section('og_type', 'video.tv_show')
 @section('og_image', $anime->cover_image ? (str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image)) : asset('og-image.svg'))
 

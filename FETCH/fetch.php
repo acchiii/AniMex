@@ -14,7 +14,7 @@ function fetch_usage(): void
     $script = basename(__FILE__);
 
     fwrite(STDOUT, <<<TXT
-AniMex FETCH - import popular anime + one sub video source and subtitles per episode
+AnimeHell FETCH - import popular anime + one sub video source and subtitles per episode
 
 Usage:
   php {$script} [options]

@@ -1,10 +1,10 @@
-AniMex deployment on Render (Laravel Web Service + Neon + Anivexa backend)
+AnimeHell deployment on Render (Laravel Web Service + Neon + Anivexa backend)
 ==========================================================================
 
 0) WHY THE CURRENT DEPLOYMENT SHOWS A FILE LIST
 -----------------------------------------------
-AniMex is a Laravel 11 (PHP) application. It needs a PHP runtime to execute
-public/index.php. The "Animex" project was deployed on Render as a STATIC
+AnimeHell is a Laravel 11 (PHP) application. It needs a PHP runtime to execute
+public/index.php. The "AnimeHell" app was deployed on Render as a STATIC
 SITE, and a Render Static Site only serves raw files -- it never runs PHP.
 That is why opening the URL shows a directory listing with index.php,
 composer.json, etc. instead of the website.
@@ -16,7 +16,7 @@ so it could run as a Web Service directly).
 Correct architecture:
 
     Browser
-      -> Render Web Service (Docker: PHP 8.2 + Apache)  <-- THIS project (Animex)
+      -> Render Web Service (Docker: PHP 8.2 + Apache)  <-- THIS project (AnimeHell)
            -> Neon PostgreSQL (database)
            -> https://animehell-api.onrender.com (anivexa-server, already works)
 
@@ -125,7 +125,7 @@ set -e
 APP_DIR="/var/www/html"
 PORT="${PORT:-8080}"
 
-echo "==> Starting AniMex on port ${PORT}"
+echo "==> Starting AnimeHell on port ${PORT}"
 
 cd "${APP_DIR}"
 
@@ -208,12 +208,12 @@ Never commit the real key. Put it only in Render's Environment Variables.
 
 4) CREATE THE RENDER WEB SERVICE
 --------------------------------
-1. Delete or ignore the old Render STATIC SITE for Animex (it can never run
+1. Delete or ignore the old Render STATIC SITE for AnimeHell (it can never run
    PHP). Optionally delete it so you do not confuse the two URLs.
 2. Render Dashboard -> New + -> Web Service.
 3. Connect the repository: Acchiii/Animex (branch: main).
 4. Configure:
-      Name:              animex (or any name)
+      Name:              animehell (or any name)
       Language/Runtime:  Docker          <-- IMPORTANT
       Region:            closest to your users / Neon region
       Branch:            main
@@ -237,10 +237,10 @@ code port 80 anywhere.
 Add these (Environment = Production, unless you also want Preview):
 
 Core app:
-    APP_NAME=AniMex
+    APP_NAME=AnimeHell
     APP_ENV=production
     APP_DEBUG=false
-    APP_URL=https://<your-animex-service>.onrender.com
+    APP_URL=https://<your-animehell-service>.onrender.com
     APP_KEY=base64:<the key from step 3>
     LOG_CHANNEL=stderr
     LOG_LEVEL=warning
@@ -322,14 +322,14 @@ routes/console.php schedules:
 The Vercel setup used Vercel Cron. On Render's free plan, use an external
 pinger (e.g. cron-job.org) that calls the protected internal route hourly:
 
-    URL:    https://<your-animex-service>.onrender.com/internal/cron/check-new-episodes?limit=30
+    URL:    https://<your-animehell-service>.onrender.com/internal/cron/check-new-episodes?limit=30
     Method: GET
     Header: X-Cron-Secret: <the CRON_SECRET you set above>
     Schedule: every hour
 
 You can also test it manually:
     curl -H "X-Cron-Secret: <CRON_SECRET>" \
-      "https://<your-animex-service>.onrender.com/internal/cron/check-new-episodes?limit=5"
+      "https://<your-animehell-service>.onrender.com/internal/cron/check-new-episodes?limit=5"
 
 Alternative: run the scheduler inside the container by adding
 `php artisan schedule:work &` before `exec apache2-foreground` in
@@ -378,7 +378,7 @@ Then in a browser:
   them directly. A read/write token is required. Blob URLs are shareable, and
   Vercel usage limits/bandwidth still apply. The app requests automatic Blob
   deletion after one day; expiry is evaluated by Vercel at UTC midnight.
-- Free plan includes 100 GB/month of bandwidth. AniMex proxies HLS/video
+- Free plan includes 100 GB/month of bandwidth. AnimeHell proxies HLS/video
   segments through Laravel, and video is by far the largest consumer. If you
   hit the limit:
       * serve video directly from the provider/CDN URL when possible, or
@@ -438,7 +438,7 @@ Symptom: Container starts then exits (unhealthy).
 
 11) CLEANUP CHECKLIST
 ---------------------
-[ ] Old Render Static Site for Animex deleted (or clearly unused).
+[ ] Old Render Static Site for AnimeHell deleted (or clearly unused).
 [ ] New Render Web Service uses Runtime = Docker, Health Check = /up.
 [ ] APP_KEY, APP_URL, DB_* and ANIVEXA_BASE_URL set correctly.
 [ ] /up returns OK and /health/db returns 200.
@@ -453,7 +453,7 @@ add a render.yaml at the repo root. Example:
 
     services:
       - type: web
-        name: animex
+        name: animehell
         runtime: docker
         plan: free
         dockerfilePath: ./Dockerfile

@@ -1,4 +1,4 @@
-AniMex deployment steps (Vercel + Neon + separate Anivexa server)
+AnimeHell deployment steps (Vercel + Neon + separate Anivexa server)
 =================================================================
 
 0) Security first

@@ -1,6 +1,6 @@
 @extends('layouts.app')
 
-@section('title', 'Log in - AniMex')
+@section('title', 'Log in - AnimeHell')
 @section('meta_robots', 'noindex,nofollow')
 
 @section('content')

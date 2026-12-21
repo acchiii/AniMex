@@ -4,7 +4,7 @@
     <meta charset="utf-8">
     <meta name="viewport" content="width=device-width, initial-scale=1">
     <meta name="csrf-token" content="{{ csrf_token() }}">
-    <title>@yield('title', 'Dashboard') - AniMex Admin</title>
+    <title>@yield('title', 'Dashboard') - AnimeHell Admin</title>
     <link rel="preconnect" href="https://fonts.bunny.net">
     <link href="https://fonts.bunny.net/css?family=inter:400,500,600,700&display=swap" rel="stylesheet" />
     @vite(['resources/css/app.css', 'resources/js/app.js'])
@@ -24,7 +24,7 @@
             <div class="p-5 border-b border-gray-200 dark:border-gray-800">
                 <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3">
                     <div class="w-8 h-8 bg-purple-600 rounded-lg flex items-center justify-center font-bold text-white">A</div>
-                    <span class="text-lg font-semibold">AniMex Admin</span>
+                    <span class="text-lg font-semibold">AnimeHell Admin</span>
                 </a>
             </div>
 
@@ -70,7 +70,7 @@
                     <div class="min-w-0">
                         <a href="{{ route('admin.dashboard') }}" class="flex items-center gap-3">
                             <div class="w-8 h-8 bg-purple-600 rounded-lg flex items-center justify-center font-bold text-white">A</div>
-                            <span class="text-lg font-semibold">AniMex Admin</span>
+                            <span class="text-lg font-semibold">AnimeHell Admin</span>
                         </a>
                     </div>
                     <button type="button" class="p-2 rounded-lg text-gray-400 hover:bg-gray-800 hover:text-gray-200 transition" onclick="toggleAdminMobileMenu(false)" aria-label="Close menu">

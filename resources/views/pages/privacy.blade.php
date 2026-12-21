@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', 'Privacy Policy - AniMex')
-@section('meta_description', 'Read the AniMex privacy policy and how we handle your data.')
+@section('title', 'Privacy Policy - AnimeHell')
+@section('meta_description', 'Read the AnimeHell privacy policy and how we handle your data.')
 
 @section('content')
 <div class="max-w-4xl mx-auto px-4 sm:px-6 lg:px-8 py-12">
@@ -16,12 +16,12 @@
 
         <section>
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">2. How We Use Information</h2>
-            <p>We use your information to provide and improve AniMex, keep your account working, remember your preferences, and respond to support requests.</p>
+            <p>We use your information to provide and improve AnimeHell, keep your account working, remember your preferences, and respond to support requests.</p>
         </section>
 
         <section>
             <h2 class="text-lg font-semibold text-gray-900 dark:text-white mb-2">3. Cookies and Sessions</h2>
-            <p>AniMex uses cookies and similar technologies for sign-in, security, and site preferences. You can control cookies through your browser settings, but some features may not work properly without them.</p>
+            <p>AnimeHell uses cookies and similar technologies for sign-in, security, and site preferences. You can control cookies through your browser settings, but some features may not work properly without them.</p>
         </section>
 
         <section>

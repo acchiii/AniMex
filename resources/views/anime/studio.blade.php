@@ -1,7 +1,7 @@
 @extends('layouts.app')
 
-@section('title', $studio->name . ' Anime - AniMex')
-@section('meta_description', 'Browse anime by ' . $studio->name . ' on AniMex.')
+@section('title', $studio->name . ' Anime - AnimeHell')
+@section('meta_description', 'Browse anime by ' . $studio->name . ' on AnimeHell.')
 
 @section('content')
 <div class="max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 py-10">
