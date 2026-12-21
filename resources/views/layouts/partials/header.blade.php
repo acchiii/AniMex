@@ -10,6 +10,12 @@
                 <a href="{{ route('anime.index') }}" class="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition {{ request()->routeIs('anime.index') ? 'text-purple-600 dark:text-purple-400' : '' }}">Browse</a>
                 <a href="{{ route('anime.popular') }}" class="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition {{ request()->routeIs('anime.popular') ? 'text-purple-600 dark:text-purple-400' : '' }}">Popular</a>
                 <a href="{{ route('anime.schedule') }}" class="text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition {{ request()->routeIs('anime.schedule') ? 'text-purple-600 dark:text-purple-400' : '' }}">Schedule</a>
+                @auth
+                    <a href="{{ route('favorites.index') }}" class="inline-flex items-center gap-1.5 text-sm font-medium text-gray-600 dark:text-gray-400 hover:text-purple-600 dark:hover:text-purple-400 transition {{ request()->routeIs('favorites.*') ? 'text-purple-600 dark:text-purple-400' : '' }}">
+                        <svg aria-hidden="true" class="w-4 h-4" fill="none" stroke="currentColor" stroke-width="2" viewBox="0 0 24 24"><path d="M20.84 4.61a5.5 5.5 0 0 0-7.78 0L12 5.67l-1.06-1.06a5.5 5.5 0 0 0-7.78 7.78l1.06 1.06L12 21.23l7.78-7.78 1.06-1.06a5.5 5.5 0 0 0 0-7.78z"/></svg>
+                        Favorites
+                    </a>
+                @endauth
             </nav>
 
             {{-- Right: Search + Auth + Theme + Hamburger --}}
@@ -91,6 +97,7 @@
                 @if(auth()->user()->isAdmin())
                     <a href="{{ route('admin.dashboard') }}" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5">Admin</a>
                 @endif
+                <a href="{{ route('favorites.index') }}" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5 {{ request()->routeIs('favorites.*') ? 'bg-gray-100 dark:bg-white/5 text-purple-600 dark:text-purple-400' : '' }}">Favorites</a>
                 <a href="{{ route('profile.show') }}" onclick="toggleMobileMenu()" class="block px-3 py-2.5 rounded-lg text-sm font-medium text-gray-700 dark:text-gray-300 hover:bg-gray-100 dark:hover:bg-white/5">Profile</a>
             @else
                 <div class="pt-4 border-t border-gray-200 dark:border-gray-800/60 space-y-2">

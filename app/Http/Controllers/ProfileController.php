@@ -16,6 +16,18 @@ class ProfileController extends Controller
 
     }
 
+    public function favorites()
+    {
+        $favorites = Auth::user()
+            ->favorites()
+            ->with('anime')
+            ->whereHas('anime')
+            ->latest()
+            ->paginate(24);
+
+        return view('favorites', compact('favorites'));
+    }
+
     public function update(Request $request)
     {
         $user = Auth::user();

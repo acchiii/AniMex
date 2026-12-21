@@ -145,6 +145,7 @@ Route::post('/register', [RegisterController::class, 'store'])->middleware('thro
 // Profile Routes
 Route::middleware(['auth'])->group(function () {
     Route::get('/profile', [ProfileController::class, 'show'])->name('profile.show');
+    Route::get('/favorites', [ProfileController::class, 'favorites'])->name('favorites.index');
     Route::post('/profile', [ProfileController::class, 'update'])->name('profile.update');
 
     Route::post('/email/verification-notification', [ProfileController::class, 'resendVerification'])

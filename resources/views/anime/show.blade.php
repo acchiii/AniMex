@@ -106,7 +106,7 @@
         @if($anime->episodes->count())
             <div class="mt-8">
                 <h2 class="text-xl font-bold text-gray-900 dark:text-white mb-4">Episodes</h2>
-                <div class="max-h-[50vh] overflow-y-auto overscroll-contain">
+                <div class="max-h-[50vh] overflow-y-auto overscroll-contain p-2">
                     <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-6 gap-2">
                         @foreach($anime->episodes as $episode)
                             <a href="{{ route('anime.stream', ['slug' => $anime->slug, 'episodeNumber' => $episode->number]) }}"
