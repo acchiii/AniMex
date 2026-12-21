@@ -489,6 +489,11 @@
             if (icon) icon.classList.toggle('hidden', state === 'loading');
         }
 
+        function showSourceLookupFailure(error) {
+            if (error) console.log('Source lookup failed:', error);
+            setSourcesStatus('This episode is not released yet!', 'error');
+        }
+
         function hideSourcesStatus() {
             const statusEl = document.getElementById('sources-status');
             if (statusEl) statusEl.classList.add('hidden');
@@ -520,7 +525,7 @@
                         return;
                     }
                     if (data.status === 'error') {
-                        setSourcesStatus(data.error || 'No video sources available', 'error');
+                        showSourceLookupFailure(data.error || 'No video sources available');
                         return;
                     }
                     setTimeout(pollSources, 2500);
@@ -777,7 +782,7 @@
 
             if (sources.length === 0) {
                 sourceRefreshing = false;
-                setSourcesStatus((data && data.error) || 'No video sources available', 'error');
+                showSourceLookupFailure((data && data.error) || 'No video sources available');
                 return;
             }
 
