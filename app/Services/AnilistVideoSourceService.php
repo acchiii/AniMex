@@ -160,6 +160,31 @@ class AnilistVideoSourceService
                 try {
                     $anivexaList = $this->anivexa->fetchEpisodeList($anilistId);
                     if (! empty($anivexaList['episodes'])) {
+                        $aniListDetails = $this->fetchAniListEpisodes($anilistId, $animeTitle);
+                        if (empty($aniListDetails['error'])) {
+                            $anivexaList['animeStatus'] = $aniListDetails['animeStatus'] ?? null;
+                            $anivexaList['totalEpisodes'] = $aniListDetails['totalEpisodes'] ?? null;
+
+                            if (($aniListDetails['animeStatus'] ?? null) === 'FINISHED'
+                                && is_array($aniListDetails['episodes'] ?? null)) {
+                                $episodesByNumber = [];
+                                foreach ($anivexaList['episodes'] as $episode) {
+                                    $number = (int) ($episode['number'] ?? 0);
+                                    if ($number > 0) {
+                                        $episodesByNumber[$number] = $episode;
+                                    }
+                                }
+                                foreach ($aniListDetails['episodes'] as $episode) {
+                                    $number = (int) ($episode['number'] ?? 0);
+                                    if ($number > 0 && ! isset($episodesByNumber[$number])) {
+                                        $episodesByNumber[$number] = $episode;
+                                    }
+                                }
+                                ksort($episodesByNumber, SORT_NUMERIC);
+                                $anivexaList['episodes'] = array_values($episodesByNumber);
+                            }
+                        }
+
                         return $anivexaList;
                     }
                     $anivexaError = $anivexaList['error'] ?? null;
@@ -192,7 +217,7 @@ class AnilistVideoSourceService
             return ['error' => 'AniList fallback timed out'];
         }
 
-        $query = 'query ($id: Int) { Media(id: $id, type: ANIME) { id episodes title { romaji english native } streamingEpisodes { title thumbnail url site } } }';
+        $query = 'query ($id: Int) { Media(id: $id, type: ANIME) { id status episodes title { romaji english native } streamingEpisodes { title thumbnail url site } } }';
 
         try {
             $response = Http::withHeaders(['Accept' => 'application/json'])
@@ -224,6 +249,7 @@ class AnilistVideoSourceService
 
         $streamingEpisodes = Arr::get($media, 'streamingEpisodes', []);
         $episodes = [];
+        $animeStatus = strtoupper((string) Arr::get($media, 'status', ''));
 
         if (is_array($streamingEpisodes)) {
             foreach ($streamingEpisodes as $index => $episode) {
@@ -243,15 +269,17 @@ class AnilistVideoSourceService
         }
 
         $metadataCount = min(1000, max(0, (int) Arr::get($media, 'episodes', 0)));
-        for ($number = count($episodes) + 1; $number <= $metadataCount; $number++) {
-            $episodes[] = [
-                'number' => $number,
-                'title' => "Episode {$number}",
-                'image' => null,
-                'description' => null,
-                'releaseDate' => null,
-                'url' => null,
-            ];
+        if ($animeStatus === 'FINISHED') {
+            for ($number = count($episodes) + 1; $number <= $metadataCount; $number++) {
+                $episodes[] = [
+                    'number' => $number,
+                    'title' => "Episode {$number}",
+                    'image' => null,
+                    'description' => null,
+                    'releaseDate' => null,
+                    'url' => null,
+                ];
+            }
         }
 
         if (empty($episodes)) {
@@ -261,7 +289,8 @@ class AnilistVideoSourceService
         return [
             'episodes' => $episodes,
             'provider' => 'AniList',
-            'totalEpisodes' => count($episodes),
+            'totalEpisodes' => $metadataCount > 0 ? $metadataCount : null,
+            'animeStatus' => $animeStatus,
             'title' => Arr::get($media, 'title.romaji') ?: Arr::get($media, 'title.english') ?: $animeTitle,
         ];
     }

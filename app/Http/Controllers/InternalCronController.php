@@ -25,14 +25,15 @@ class InternalCronController extends Controller
         $limit = max(1, min(100, (int) $request->query('limit', 50)));
         $dryRun = $request->boolean('dry_run');
 
-        Artisan::call('animex:check-new-episodes', array_filter([
+        $exitCode = Artisan::call('animex:check-new-episodes', array_filter([
             '--limit' => $limit,
             '--dry-run' => $dryRun,
         ], fn ($v) => $v !== false && $v !== null));
 
         return response()->json([
-            'ok' => true,
+            'ok' => $exitCode === 0,
+            'exit_code' => $exitCode,
             'output' => trim(Artisan::output()),
-        ]);
+        ], $exitCode === 0 ? 200 : 502);
     }
 }
