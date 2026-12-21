@@ -141,6 +141,15 @@ class Anime extends Model
         return asset('images/placeholder-cover.jpg');
     }
 
+    public function getCoverThumbnailUrlAttribute(): string
+    {
+        $coverUrl = $this->cover_url;
+
+        return str_contains($coverUrl, '/anilistcdn/media/anime/cover/large/')
+            ? str_replace('/cover/large/', '/cover/medium/', $coverUrl)
+            : $coverUrl;
+    }
+
     public function getBannerUrlAttribute(): string
     {
         if ($this->banner_image) {

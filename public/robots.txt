@@ -7,4 +7,4 @@ Disallow: /health
 Disallow: /login
 Disallow: /register
 
-Sitemap: https://anime.acchiii.vercel.app/sitemap.xml
+Sitemap: https://animehell.onrender.com/sitemap.xml

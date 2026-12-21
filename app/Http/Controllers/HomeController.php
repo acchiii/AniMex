@@ -134,7 +134,7 @@ class HomeController extends Controller
                 'title' => $a->title_english ?? $a->title,
                 'synopsis' => $a->synopsis,
                 'slug' => $a->slug,
-                'cover_image' => $a->cover_image,
+                'cover_image' => $a->cover_url,
             ];
         });
 

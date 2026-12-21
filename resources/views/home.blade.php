@@ -28,7 +28,9 @@
 
 {{-- Hero Section --}}
 <div class="relative h-[70vh] overflow-hidden">
-    <div class="absolute inset-0" id="hero-bg"></div>
+    @if($heroAnime->isNotEmpty())
+        <img id="hero-bg" src="{{ $heroAnime->first()->cover_url }}" alt="" aria-hidden="true" loading="eager" fetchpriority="high" decoding="async" class="absolute inset-0 w-full h-full object-cover transition-opacity duration-500">
+    @endif
     <div class="absolute inset-0 hero-overlay"></div>
     <div class="relative h-full max-w-7xl mx-auto px-4 sm:px-6 lg:px-8 flex items-end pb-20">
         <div class="max-w-2xl" id="hero-content">
@@ -48,7 +50,9 @@
     @if($heroAnime->count() > 1)
     <div class="absolute bottom-6 left-1/2 -translate-x-1/2 flex items-center gap-1.5" id="hero-dots">
         @foreach($heroAnime as $i => $a)
-            <button onclick="setHeroSlide({{ $i }})" class="hero-dot w-1.5 h-1.5 rounded-full transition-all {{ $i === 0 ? 'bg-purple-500 w-5' : 'bg-gray-400/60 dark:bg-white/30 hover:bg-gray-400 dark:hover:bg-white/50' }}"></button>
+            <button type="button" aria-label="Show slide {{ $i + 1 }}" aria-pressed="{{ $i === 0 ? 'true' : 'false' }}" onclick="setHeroSlide({{ $i }})" class="hero-dot flex h-11 w-11 items-center justify-center">
+                <span class="hero-dot-indicator h-1.5 rounded-full transition-all {{ $i === 0 ? 'bg-purple-500 w-5' : 'bg-gray-400/60 dark:bg-white/30 hover:bg-gray-400 dark:hover:bg-white/50 w-1.5' }}"></span>
+            </button>
         @endforeach
     </div>
     @endif
@@ -71,9 +75,9 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             @foreach($trending->take(10) as $anime)
                 <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
-                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition {{ $anime->cover_image ? 'skeleton-shimmer' : '' }}">
                         @if($anime->cover_image)
-                            <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                            <img src="{{ $anime->cover_thumbnail_url }}" srcset="{{ $anime->cover_thumbnail_url }} 1x, {{ $anime->cover_url }} 2x" alt="{{ $anime->title }}" class="w-full h-full object-cover opacity-0 group-hover:scale-[1.03] transition duration-300" loading="lazy" fetchpriority="low" decoding="async" onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('skeleton-shimmer')" onerror="this.style.display='none'; this.parentElement.classList.remove('skeleton-shimmer')">
                         @else
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
                         @endif
@@ -98,9 +102,9 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             @foreach($topRated->take(10) as $anime)
                 <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
-                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition {{ $anime->cover_image ? 'skeleton-shimmer' : '' }}">
                         @if($anime->cover_image)
-                            <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                            <img src="{{ $anime->cover_thumbnail_url }}" srcset="{{ $anime->cover_thumbnail_url }} 1x, {{ $anime->cover_url }} 2x" alt="{{ $anime->title }}" class="w-full h-full object-cover opacity-0 group-hover:scale-[1.03] transition duration-300" loading="lazy" fetchpriority="low" decoding="async" onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('skeleton-shimmer')" onerror="this.style.display='none'; this.parentElement.classList.remove('skeleton-shimmer')">
                         @else
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
                         @endif
@@ -128,9 +132,9 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             @foreach($ongoing as $anime)
                 <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
-                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition {{ $anime->cover_image ? 'skeleton-shimmer' : '' }}">
                         @if($anime->cover_image)
-                            <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                            <img src="{{ $anime->cover_thumbnail_url }}" srcset="{{ $anime->cover_thumbnail_url }} 1x, {{ $anime->cover_url }} 2x" alt="{{ $anime->title }}" class="w-full h-full object-cover opacity-0 group-hover:scale-[1.03] transition duration-300" loading="lazy" fetchpriority="low" decoding="async" onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('skeleton-shimmer')" onerror="this.style.display='none'; this.parentElement.classList.remove('skeleton-shimmer')">
                         @else
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
                         @endif
@@ -161,9 +165,9 @@
             <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
                 @foreach($section['anime'] as $anime)
                     <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
-                        <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                        <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition {{ $anime->cover_image ? 'skeleton-shimmer' : '' }}">
                             @if($anime->cover_image)
-                                <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                                <img src="{{ $anime->cover_thumbnail_url }}" srcset="{{ $anime->cover_thumbnail_url }} 1x, {{ $anime->cover_url }} 2x" alt="{{ $anime->title }}" class="w-full h-full object-cover opacity-0 group-hover:scale-[1.03] transition duration-300" loading="lazy" fetchpriority="low" decoding="async" onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('skeleton-shimmer')" onerror="this.style.display='none'; this.parentElement.classList.remove('skeleton-shimmer')">
                             @else
                                 <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
                             @endif
@@ -187,9 +191,9 @@
         <div class="grid grid-cols-2 sm:grid-cols-3 md:grid-cols-4 lg:grid-cols-5 gap-4">
             @foreach($upcoming as $anime)
                 <a href="{{ url('/anime/' . $anime->slug) }}" class="group">
-                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition">
+                    <div class="relative aspect-[3/4] rounded-xl overflow-hidden bg-gray-200 dark:bg-gray-800 shadow-sm dark:shadow-none ring-1 ring-gray-200/60 dark:ring-gray-700/40 group-hover:ring-purple-400/50 dark:group-hover:ring-purple-500/50 transition {{ $anime->cover_image ? 'skeleton-shimmer' : '' }}">
                         @if($anime->cover_image)
-                            <img src="{{ str_starts_with($anime->cover_image, 'http') ? $anime->cover_image : asset('storage/' . $anime->cover_image) }}" alt="{{ $anime->title }}" class="w-full h-full object-cover group-hover:scale-[1.03] transition-transform duration-300" loading="lazy" decoding="async" onerror="this.style.display='none'">
+                            <img src="{{ $anime->cover_thumbnail_url }}" srcset="{{ $anime->cover_thumbnail_url }} 1x, {{ $anime->cover_url }} 2x" alt="{{ $anime->title }}" class="w-full h-full object-cover opacity-0 group-hover:scale-[1.03] transition duration-300" loading="lazy" fetchpriority="low" decoding="async" onload="this.classList.remove('opacity-0'); this.parentElement.classList.remove('skeleton-shimmer')" onerror="this.style.display='none'; this.parentElement.classList.remove('skeleton-shimmer')">
                         @else
                             <div class="w-full h-full flex items-center justify-center text-gray-400 dark:text-gray-600 text-4xl font-bold">{{ substr($anime->title, 0, 1) }}</div>
                         @endif
@@ -220,15 +224,17 @@ function setHeroSlide(index) {
     const dots = document.querySelectorAll('.hero-dot');
 
     if (bg) {
-        const imgUrl = item.cover_image?.startsWith('http') ? item.cover_image : `/storage/${item.cover_image}`;
-        bg.style.transition = 'opacity 0.6s';
+        const imgUrl = item.cover_image;
         bg.style.opacity = '0';
-        setTimeout(() => {
-            bg.style.backgroundImage = `url(${imgUrl})`;
-            bg.style.backgroundSize = 'cover';
-            bg.style.backgroundPosition = 'center';
+        bg.onload = () => {
             bg.style.opacity = '1';
-        }, 300);
+            bg.onload = null;
+        };
+        bg.onerror = () => {
+            bg.style.opacity = '1';
+            bg.onerror = null;
+        };
+        bg.src = imgUrl;
     }
 
     if (content) {
@@ -246,9 +252,11 @@ function setHeroSlide(index) {
     }
 
     dots.forEach((dot, i) => {
-        dot.className = i === index
-            ? 'hero-dot w-1.5 h-1.5 rounded-full transition-all bg-purple-500 w-5'
-            : 'hero-dot w-1.5 h-1.5 rounded-full transition-all bg-gray-400/60 dark:bg-white/30 hover:bg-gray-400 dark:hover:bg-white/50';
+        dot.setAttribute('aria-pressed', String(i === index));
+        const indicator = dot.querySelector('.hero-dot-indicator');
+        indicator.className = i === index
+            ? 'hero-dot-indicator h-1.5 rounded-full transition-all bg-purple-500 w-5'
+            : 'hero-dot-indicator h-1.5 rounded-full transition-all bg-gray-400/60 dark:bg-white/30 hover:bg-gray-400 dark:hover:bg-white/50 w-1.5';
     });
 
     resetInterval();
@@ -258,14 +266,6 @@ function nextSlide() { setHeroSlide((currentSlide + 1) % heroData.length); }
 function resetInterval() { clearInterval(heroInterval); heroInterval = setInterval(nextSlide, 5000); }
 
 if (heroData.length > 0) {
-    const bg = document.getElementById('hero-bg');
-    const first = heroData[0];
-    const imgUrl = first.cover_image?.startsWith('http') ? first.cover_image : `/storage/${first.cover_image}`;
-    if (bg) {
-        bg.style.backgroundImage = `url(${imgUrl})`;
-        bg.style.backgroundSize = 'cover';
-        bg.style.backgroundPosition = 'center';
-    }
     resetInterval();
 }
 </script>
