@@ -145,13 +145,13 @@
                 <div class="text-center px-4">
                     @if($sourcesPending)
                         <div id="sources-status-spinner" class="animate-spin rounded-full h-10 w-10 border-b-2 border-purple-500 mx-auto mb-3"></div>
-                        <p id="sources-status-text">Finding video sources...</p>
+                        <p id="sources-status-text">Finding best episode...</p>
                     @else
                         <svg id="sources-status-icon" class="w-16 h-16 mx-auto mb-2" fill="none" stroke="currentColor" viewBox="0 0 24 24">
                             <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2"
                                 d="M15 10l4.553-2.276A1 1 0 0121 8.618v6.764a1 1 0 01-1.447.894L15 14M5 18h8a2 2 0 002-2V8a2 2 0 00-2-2H5a2 2 0 00-2 2v8a2 2 0 002 2z">
                             </path></svg>
-                        <p id="sources-status-text">No video sources available</p>
+                        <p id="sources-status-text">Try again later!</p>
                     @endif
                 </div>
             </div>
